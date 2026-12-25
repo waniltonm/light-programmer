@@ -1,6 +1,6 @@
 # Relatório técnico: viabilidade e arquitetura
 
-Versão 1.2.0, dezembro de 2026.
+Versão 1.3.0, dezembro de 2026.
 
 ## Conclusão
 
@@ -81,6 +81,8 @@ Trocar o transporte ou o exportador não exige mudar as telas: elas usam apenas 
 6. `Go Sequence N` em cues que disparam efeitos gravados.
 7. Nomes de atributos do perfil real, com `List Attribute`.
 
+A conversão de shows tem relatório próprio: [SHOWFILES.md](SHOWFILES.md).
+
 ## Fora desta versão
 
-Timecode, MIDI, MSC, Art-Net, OSC, Ableton, REAPER, Myelin Director, abrir shows ou exports XML da grandMA2, tracking por câmera ou sensor, criação de patch e layouts na mesa.
+Timecode, MIDI, MSC, Art-Net, OSC, Ableton, REAPER, Myelin Director, tracking por câmera ou sensor, criação de patch e layouts na mesa.

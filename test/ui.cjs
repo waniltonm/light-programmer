@@ -1,9 +1,9 @@
-// Teste de ponta a ponta no aplicativo real. Uso: electron test/ui.cjs <pasta de saída> <telas|fluxo|espaco>
+// Teste de ponta a ponta no aplicativo real. Uso: electron test/ui.cjs <pasta de saída> <telas|fluxo|espaco|shows>
 const { app, BrowserWindow, dialog } = require('electron'), fs = require('fs'), path = require('path');
 const part = process.argv[3], out = path.resolve(process.argv[2], part); fs.rmSync(path.join(out, 'data'), { recursive: true, force: true }); fs.mkdirSync(path.join(out, 'pkg'), { recursive: true });
 process.env.LP_DATA = path.join(out, 'data'); process.env.LP_HIDDEN = '1';
 const wait = ms => new Promise(r => setTimeout(r, ms)), fails = [], check = (n, ok, d = '') => { console.log(`${ok ? 'ok  ' : 'FALHA'} ${n} ${ok ? '' : d}`); if (!ok) fails.push(n); };
-dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path.join(out, 'pkg')] });
+let picks; dialog.showOpenDialog = async () => ({ canceled: false, filePaths: picks ?? [path.join(out, 'pkg')] });
 const limit = setTimeout(() => { console.log('FALHA tempo esgotado'); app.exit(2); }, 55000);
 require('../dist/main.js');
 app.whenReady().then(async () => {
@@ -22,17 +22,29 @@ app.whenReady().then(async () => {
     await shot('00_boas_vindas'); await tips('apresentação'); for (let i = 0; i < 4; i++) await click('Próximo'); await click('Abrir demonstração'); await wait(500);
     check('demonstração aberta', (await text('.proj')).includes('Demonstração'));
     await shot('01_palco'); check('instruções na primeira visita', !!(await text('.guide'))); await click('Entendi');
-    const nav = ['Projetos', 'Aparelhos', 'Palco e grupos', 'Ambiente 3D', 'Programador', 'Presets', 'Efeitos', 'Gravador', 'Cenas', 'Seguir alvo', 'Mesa', 'Exportar', 'Ajuda', 'Ajustes', 'Sobre'];
+    const nav = ['Projetos', 'Aparelhos', 'Palco e grupos', 'Ambiente 3D', 'Programador', 'Presets', 'Efeitos', 'Gravador', 'Cenas', 'Seguir alvo', 'Mesa', 'Exportar', 'Converter show', 'Ajuda', 'Ajustes', 'Sobre'];
     const NV = '.nav button'; await click('Ajustes', NV); await click('Entendi'); await click('Completa'); nav.splice(9, 0, 'Macros');
     if (part === 'telas') {
     for (const n of nav) { await click(n, NV); if (await text('.guide')) await click('Entendi'); await tips(n); await fit(n); await shot(`10_${n.replace(/\W/g, '_')}`); }
-    await click('Sobre', NV); check('créditos na tela Sobre', (await js(`return document.querySelectorAll('.content .log li').length`)) === 11 && (await text('.lic')).includes('three.js authors'));
+    await click('Sobre', NV); check('créditos na tela Sobre', (await js(`return document.querySelectorAll('.content .log li').length`)) === 20 && (await text('.lic')).includes('three.js authors'));
     await click('Aparelhos', NV); await click('Biblioteca'); await tips('biblioteca'); await click('Duplicar'); await tips('editor de perfil'); await shot('20_perfil'); await click('Salvar perfil'); await click('Aparelhos do show'); await click('Adicionar aparelhos'); await tips('adicionar'); await click('Adicionar', '.modal button.primary');
     check('aparelhos adicionados', (await js(`return document.querySelectorAll('tbody tr').length`)) === 18);
     // Dica real com o ponteiro
     const nb = await box('.stop'); c.sendInputEvent({ type: 'mouseMove', x: 5, y: 890 }); await wait(50); c.sendInputEvent({ type: 'mouseMove', x: Math.round(nb.x + 20), y: Math.round(nb.y + 15) }); await wait(600); check('dica aparece ao passar o mouse', (await text('.tip')).includes('Parada de emergência')); await shot('21_dica');
     await click('Ajustes', NV); await wait(200); check('histórico preenchido', /criou/.test(await text('.log'))); await click('Touchscreen'); for (const n of nav) { await click(n, NV); await fit(`${n} touchscreen`); } await click('Programador', NV); await shot('60_touch'); w.setSize(1024, 700); await wait(250); await fit('1024x700 touchscreen'); await shot('61_minima');
     c.sendInputEvent({ type: 'keyDown', keyCode: 'F1' }); c.sendInputEvent({ type: 'keyUp', keyCode: 'F1' }); await wait(150); check('F1 abre as instruções', !!(await text('.guide')));
+    } else if (part === 'shows') {
+    // Assistente de conversão com exports de teste e, se houver, um show real local em LP_SHOW
+    const main = () => text('.shows'), S = path.resolve(__dirname, 'shows'); await click('Converter show', NV); await click('Entendi'); await shot('80_arquivo'); await tips('arquivo'); await click('Matriz'); check('matriz com fontes', (await text('.modal')).includes('documentado pela MA')); await tips('matriz'); await click('Fechar');
+    picks = [path.join(S, 'LEIA-ME.txt')]; await click('Escolher arquivos'); await wait(300); check('arquivo estranho é recusado', (await main()).includes('não é aceito'));
+    picks = [S]; await click('Escolher pasta'); await wait(500); await shot('81_conteudo'); await tips('conteúdo'); await click('Lista grupos'); await wait(100); check('conteúdo listado', /Beams/.test(await main()) && /Cues/.test(await main())); check('versão editada é apontada', (await main()).includes('Duvidosa')); check('dependência ausente', (await main()).includes('Sequence 7')); await js(`[...document.querySelectorAll('.finfo')].find(x=>x.innerText.includes('editado.xml')).querySelector('input').click()`); await click('Lista aparelhos'); await wait(100); check('patch legível', (await main()).includes('2.001'));
+    await click('Escolher destino'); await click('3.3.4', '.tile'); await wait(300); await shot('82_destino'); await tips('destino'); check('compatibilidade por objeto', /Necessita conversão/.test(await main()) && /CuePartPresetTiming/.test(await main())); await click('Ver estratégias'); await wait(100); await shot('83_estrategia'); await tips('estratégia'); check('troca simples bloqueada', (await main()).includes('Indisponível'));
+    await click('Cria os arquivos'); check('não converte sem confirmação', !(await main()).includes('Conversão pronta')); await click('Reconstruir', '.tile'); await js(`document.querySelector('.shows .side input[type=checkbox]').click()`); await click('Cria os arquivos'); await wait(700); await shot('84_resultado'); await tips('resultado'); await fit('resultado'); check('resultado honesto', /Conversão pronta/.test(await main()) && /Ainda não foi testada/.test(await main()) && /Confiança baixa/.test(await main()));
+    const conv = path.join(out, 'data', 'conversoes'), dirs = () => fs.readdirSync(conv); check('arquivos e relatório no disco', dirs().length === 1 && ['Relatorio.html', 'registro.txt', 'plugins/LP_Reconstruir.lua'].every(f => fs.existsSync(path.join(conv, dirs()[0], f))));
+    picks = [path.join(out, 'pkg')]; await click('Salvar cópia'); await wait(300); check('cópia salva', fs.existsSync(path.join(out, 'pkg', dirs()[0], 'Relatorio.html'))); await click('Não abriu'); await wait(300); check('reprovada no teste manual', /Confiança reprovada/.test(await main())); await click('Abriu'); await wait(300); check('abrir não basta para confiança alta', !/Confiança alta/.test(await main())); await tips('validação');
+    await click('Descartar'); await click('Descartar', '.modal button'); await wait(1200); check('descartar tira da lista', dirs().length === 0 && /Solte aqui/.test(await main()));
+    if (process.env.LP_SHOW) { picks = [process.env.LP_SHOW]; await click('Escolher arquivos'); await wait(500); await shot('85_show_real'); check('show real lido', (await main()).includes('Confirmada pelo histórico')); await click('Escolher destino'); await click('3.7.0', '.tile'); await wait(200); await shot('86_show_antigo'); check('show real para 3.7 pede reconstrução', (await main()).includes('Necessita reconstrução')); }
+    w.setSize(1024, 700); await wait(250); await fit('1024x700'); await shot('87_minima');
     } else if (part === 'espaco') {
     // Ambiente 3D com o ponteiro real
     await js('window.lpTest = true'); await click('Ambiente 3D', NV); await click('Entendi'); await wait(1200); await shot('70_ambiente');

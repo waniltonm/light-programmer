@@ -1,0 +1,10 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml-stylesheet type="text/xsl" href="styles/x@html@default.xsl"?>
+<MA xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="http://schemas.malighting.de/grandma2/xml/MA" xsi:schemaLocation="http://schemas.malighting.de/grandma2/xml/MA http://schemas.malighting.de/grandma2/xml/3.9.60/MA.xsd" major_vers="3" minor_vers="9" stream_vers="60">
+	<Info datetime="2026-03-01T20:00:00" showfile="Show de Teste" />
+	<Macro index="0" name="Liga">
+		<Macroline index="0" delay="0.5"><text>Go Sequence 1</text><info>início &lt;teste&gt;</info></Macroline>
+		<Macroline index="1"><text>Label Group 1 "Beams"</text></Macroline>
+	</Macro>
+	<Macro index="9" name="Perigosa"><Macroline index="0"><text>Delete Sequence 1 Thru</text></Macroline></Macro>
+</MA>

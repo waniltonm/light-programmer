@@ -1,0 +1,7 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml-stylesheet type="text/xsl" href="styles/x@html@default.xsl"?>
+<MA xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="http://schemas.malighting.de/grandma2/xml/MA" xsi:schemaLocation="http://schemas.malighting.de/grandma2/xml/MA http://schemas.malighting.de/grandma2/xml/3.9.63/MA.xsd" major_vers="3" minor_vers="9" stream_vers="63">
+	<Info datetime="2026-03-01T20:00:00" showfile="Show de Teste" />
+	<FixtureType index="1" name="Beam 230" mode="16"><manufacturer>Teste</manufacturer><EncryptedInfo_1>abc</EncryptedInfo_1><Wheels index="2"><Wheel index="0"><Slot index="0" media="x.png" name="Aberto" /></Wheel></Wheels></FixtureType>
+	<UserProfile index="0" name="Default" />
+</MA>

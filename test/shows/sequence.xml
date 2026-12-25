@@ -1,0 +1,18 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml-stylesheet type="text/xsl" href="styles/x@html@default.xsl"?>
+<MA xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="http://schemas.malighting.de/grandma2/xml/MA" xsi:schemaLocation="http://schemas.malighting.de/grandma2/xml/MA http://schemas.malighting.de/grandma2/xml/3.9.60/MA.xsd" major_vers="3" minor_vers="9" stream_vers="60">
+	<Info datetime="2026-03-01T20:00:00" showfile="Show de Teste" />
+	<Sequ index="0" name="Abertura" timecode_slot="255" forced_position_mode="0">
+		<Cue xsi:nil="true" />
+		<Cue index="1">
+			<Number number="1" sub_number="0" />
+			<CueDatas><CueData value_multipart_index="0" effect_multipart_index="0"><Channel fixture_id="1" attribute_name="DIM" /><Value>100</Value></CueData><CueData value_multipart_index="0" effect_multipart_index="0"><Channel fixture_id="2" attribute_name="DIM" /><Value>100</Value></CueData><CueData value_multipart_index="0" effect_multipart_index="0"><Channel fixture_id="1" attribute_name="PAN" /><Value>-30.5</Value></CueData></CueDatas>
+			<CuePart index="0" name="Entrada" basic_fade="2"><CuePartPresetTiming><PresetTiming /></CuePartPresetTiming></CuePart>
+		</Cue>
+		<Cue index="2">
+			<Number number="2" sub_number="500" />
+			<CueDatas><CueData value_multipart_index="0" effect_multipart_index="0"><Channel fixture_id="1" attribute_name="DIM" /><Value>50</Value></CueData></CueDatas>
+			<CuePart index="0" name="Refrão" basic_fade="0.5"><CuePartPresetTiming><PresetTiming fade="3" /></CuePartPresetTiming></CuePart>
+		</Cue>
+	</Sequ>
+</MA>

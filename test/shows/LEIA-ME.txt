@@ -1,0 +1,3 @@
+Exports sintéticos, criados para os testes a partir da estrutura observada em exports reais.
+Nenhum deles veio de um show de verdade nem passou por uma grandMA2.
+O show binário de teste é montado por test/showfile.ts.

@@ -7,6 +7,7 @@ import { MaLink } from './telnet.ts';
 import { startTrainer } from './trainer.ts';
 import type { Api, CALLS } from './api.ts';
 import type { Profile } from '../shared/types.ts';
+import { ShowLab } from './shows.ts';
 import { slug } from '../shared/exporter.ts';
 
 if (process.env.LP_DATA) app.setPath('userData', process.env.LP_DATA);
@@ -33,6 +34,8 @@ function start() {
   const maRoot = path.join(process.env.ProgramData ?? 'C:\\ProgramData', 'MA Lighting Technologies', 'grandma');
   const findOnpc = async () => { try { return fs.readdirSync(maRoot).filter(d => /^gma2_V_/i.test(d)).map(d => path.join(maRoot, d)); } catch { return []; } };
 
+  const lab = new ShowLab(data, { app: app.getVersion(), maRoot, programs: [process.env.ProgramFiles, process.env['ProgramFiles(x86)']].filter((p): p is string => !!p) }), exes = () => { const v = store.settings().onpcExes; return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []; };
+
   const h: { [K in (typeof CALLS)[number]]: Api[K] } = {
     boot: async () => ({ projects: store.projects(), profiles: store.profiles(), settings: store.settings(), link: link.info, version: app.getVersion(), log: store.commands(), dataDir: data }),
     projects: async () => store.projects(), load: async id => store.load(id), save: async p => store.save(p), removeProject: async id => { autoBackup(); store.removeProject(id); },
@@ -53,6 +56,12 @@ function start() {
     connect: (a, b, c, d) => link.connect(a, b, c, d), disconnect: async () => link.disconnect(),
     trainer: async () => { trainer ??= await startTrainer(); return link.connect('127.0.0.1', trainer.port, 'treino', 'treino'); },
     setMode: async m => link.setMode(m), send: (c, k) => link.send(c, k), create: (b, o) => link.create(b, o), panic: r => link.panic(r), release: l => link.release(l),
+    showPick: async kind => { const r = await dialog.showOpenDialog(win!, kind === 'folder' ? { title: 'Pasta com os exports', properties: ['openDirectory'] } : { title: 'Abrir show ou exports', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Arquivos da grandMA2', extensions: ['gz', 'show', 'xml', 'zip'] }] }); return r.canceled ? null : lab.open(r.filePaths); },
+    showOpen: async p => { if (!Array.isArray(p) || p.some(x => typeof x !== 'string' || !path.isAbsolute(x))) throw new Error('Caminho inválido.'); return lab.open(p); }, showPlan: async (...a) => lab.plan(...a), showConvert: async (s, i, t, k, c) => lab.convert(s, i, t, k, c), showList: async () => lab.list(),
+    showCopy: async dir => { const r = await dialog.showOpenDialog(win!, { title: 'Onde salvar a cópia', defaultPath: app.getPath('documents'), properties: ['openDirectory', 'createDirectory'] }); return r.canceled ? null : lab.copyTo(dir, r.filePaths[0]); },
+    showReport: async dir => { const e = await shell.openPath(path.join(lab.owned(dir), 'Relatorio.html')); if (e) throw new Error(e); }, showFolder: async dir => { await shell.openPath(lab.owned(dir)); }, showDiscard: async dir => { await shell.trashItem(lab.owned(dir)); }, showValidate: async (dir, v) => lab.validate(dir, v),
+    onpcList: async () => lab.onpc(exes()), onpcPick: async () => { const r = await dialog.showOpenDialog(win!, { title: 'Onde está o gma2onpc.exe', properties: ['openFile'], filters: [{ name: 'grandMA2 onPC', extensions: ['exe'] }] }); if (r.canceled) return null; if (!/^gma2onpc\.exe$/i.test(path.basename(r.filePaths[0]))) throw new Error('Escolha o arquivo gma2onpc.exe.'); store.setSetting('onpcExes', [...new Set([...exes(), r.filePaths[0]])]); return lab.onpc(exes()); },
+    onpcLaunch: async (dir, exe) => { const pc = lab.onpc(exes()).find(x => x.exe === exe); if (!pc) throw new Error('O onPC não foi encontrado.'); return lab.launch(dir, pc); }, onpcState: async () => lab.state(),
     fullscreen: async () => { win?.setFullScreen(!win.isFullScreen()); },
   };
   for (const [k, f] of Object.entries(h)) ipcMain.handle(k, (_e, ...a) => (f as (...x: unknown[]) => unknown)(...a));

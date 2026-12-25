@@ -1,6 +1,6 @@
 import { build } from 'esbuild'; import fs from 'node:fs';
 fs.rmSync('dist', { recursive: true, force: true }); fs.mkdirSync('dist');
-const licenses = 'React, React DOM e Scheduler\n\n' + ['react', 'three'].map(n => (n === 'three' ? 'three.js\n\n' : '') + fs.readFileSync(`node_modules/${n}/LICENSE`, 'utf8').replace(/\r/g, '')).join('\n\n');
+const licenses = 'React, React DOM e Scheduler\n\n' + ['react', 'three'].map(n => (n === 'three' ? 'three.js\n\n' : '') + fs.readFileSync(`node_modules/${n}/LICENSE`, 'utf8').replace(/\r/g, '')).join('\n\n') + '\n\nlighting-network-tools (leitor de patch adaptado)\n\n' + fs.readFileSync('third_party/lighting-network-tools.LICENSE.txt', 'utf8').replace(/\r/g, '');
 fs.writeFileSync('dist/LICENCAS_DE_TERCEIROS.txt', licenses + '\nElectron: veja LICENSE.electron.txt.\nChromium, Node.js, SQLite, FFmpeg e outros: veja LICENSES.chromium.html.\n');
 const common = { bundle: true, minify: true, sourcemap: false, legalComments: 'none', logLevel: 'warning', charset: 'utf8' };
 await Promise.all([
