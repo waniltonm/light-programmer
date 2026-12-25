@@ -258,8 +258,10 @@ function foliage(i, e, t, n, s, r = 3, a = LEAF, o = LEAF_LIGHT) {
   for (let c = 0; c < 9; c++)
     i.sph(c % 3 ? a : o, s * (0.42 + l() * 0.25), e + (l() - 0.5) * s * 1.2, t + (l() - 0.4) * s * 1.1, n + (l() - 0.5) * s * 1.2, 1, 0.9, 1, 7);
 }
-function yokeBase(i, e, t, n = [0.34, 0.12, 0.28]) {
-  (i.box(BLACK, ...n), i.cyl(DARK, 0.1, 0.12, 0.04, 0, n[1], 0));
+/** part: 'foot' desenha só a base, que fica presa; 'arms' só o garfo, que gira com o Pan. */
+function yokeBase(i, e, t, n = [0.34, 0.12, 0.28], part = '') {
+  if (part !== 'arms') (i.box(BLACK, ...n), i.cyl(DARK, 0.1, 0.12, 0.04, 0, n[1], 0));
+  if (part === 'foot') return;
   for (let s of [-1, 1]) i.box(BLACK, 0.045, t, 0.13, (s * e) / 2, n[1] + 0.03, 0);
   i.box(BLACK, e, 0.05, 0.13, 0, n[1] + 0.03, 0);
 }
@@ -295,6 +297,11 @@ function geometryOf(i, e) {
       let a = new Builder();
       (s.head(a, e), (n.head = a.finish()));
     }
+    for (let k of ['foot', 'arms'])
+      if (s[k]) {
+        let a = new Builder();
+        (s[k](a, e), (n[k] = a.finish()));
+      }
     (cache.size > 400 && cache.delete(cache.keys().next().value), cache.set(t, n));
   }
   return n;
@@ -844,6 +851,8 @@ light('movbeam', 'Moving beam', 350, 17, {
   tag: 'cabeca movel sharpy',
   light: { y: 0.45, angle: 3, len: 22, moving: !0, kind: 'beam' },
   build: (i) => yokeBase(i, 0.3, 0.36),
+  foot: (i) => yokeBase(i, 0.3, 0.36, undefined, 'foot'),
+  arms: (i) => yokeBase(i, 0.3, 0.36, undefined, 'arms'),
   head: (i) => {
     (i.box(mat('matte', 2303016), 0.22, 0.2, 0.2, 0, -0.16, 0),
       i.cyl(mat('matte', 2303016), 0.105, 0.12, 0.26, 0, 0, 0),
@@ -854,6 +863,8 @@ light('movwash', 'Moving wash LED', 420, 14, {
   tag: 'cabeca movel',
   light: { y: 0.42, angle: 14, len: 12, moving: !0, kind: 'wash' },
   build: (i) => yokeBase(i, 0.4, 0.33),
+  foot: (i) => yokeBase(i, 0.4, 0.33, undefined, 'foot'),
+  arms: (i) => yokeBase(i, 0.4, 0.33, undefined, 'arms'),
   head: (i) => {
     (i.cyl(mat('matte', 2303016), 0.17, 0.12, 0.18, 0, -0.1, 0),
       i.cyl(BLACK, 0.175, 0.175, 0.03, 0, 0.08, 0),
@@ -864,6 +875,8 @@ light('movspot', 'Moving spot', 700, 27, {
   tag: 'cabeca movel perfil',
   light: { y: 0.55, angle: 8, len: 18, moving: !0, kind: 'beam' },
   build: (i) => yokeBase(i, 0.42, 0.45, [0.44, 0.16, 0.36]),
+  foot: (i) => yokeBase(i, 0.42, 0.45, [0.44, 0.16, 0.36], 'foot'),
+  arms: (i) => yokeBase(i, 0.42, 0.45, [0.44, 0.16, 0.36], 'arms'),
   head: (i) => {
     (i.box(mat('matte', 2303016), 0.32, 0.34, 0.27, 0, -0.26, 0),
       i.cyl(mat('matte', 2303016), 0.12, 0.15, 0.3, 0, 0.06, 0),

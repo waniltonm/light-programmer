@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import type { Fixture, MotionPoint, Profile, Values, Vec3 } from '../shared/types.ts';
 import { beamEnd, restTilt } from '../shared/geometry.ts';
 import { channelOf, shapeOf } from '../shared/profiles.ts';
-import { thumb } from './space/view.ts';
+import { Actors, follow, ITEMS } from './space/view.ts';
 import { valuesOf } from './engine.ts';
 import { get, profileOf, useP, useS } from './store.ts';
 const hex2 = (n: number) => Math.round(Math.min(100, Math.max(0, n)) * 2.55).toString(16).padStart(2, '0');
@@ -11,22 +11,14 @@ export function lightColor(p: Profile | undefined, v: Values): string {
   if (v.COLOR1 !== undefined) { const s = channelOf(p, 'COLOR1')?.slots; if (s?.length) return s.reduce((a, b) => (Math.abs(b.value - v.COLOR1) < Math.abs(a.value - v.COLOR1) ? b : a)).color ?? '#ffffff'; }
   return '#ffffff';
 }
-/** Desenho de cada tipo de aparelho: a foto do perfil ou o modelo do Ambiente 3D, sem as bordas vazias. Um por quadro, para não travar a tela. */
-const pics = new Map<string, HTMLCanvasElement | null>(); let budget = 0;
-function picOf(p: Profile | undefined): HTMLCanvasElement | null {
-  const src = p?.image, key = src ?? shapeOf(p), old = pics.get(key); if (old !== undefined) return old; if (budget <= 0) return null; budget--;
-  const url = src ?? thumb(key, 2); pics.set(key, null); if (!url) return null;
-  const im = new Image(); im.onload = () => {
-    const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true })!, w = c.width = im.naturalWidth, h = c.height = im.naturalHeight; g.drawImage(im, 0, 0); const px = g.getImageData(0, 0, w, h), d = px.data; if (!src) { for (let i = 0; i < d.length; i++) if (i % 4 < 3) d[i] = 255 * (d[i] / 255) ** 0.55; g.putImageData(px, 0, 0); } let x0 = w, y0 = h, x1 = -1, y1 = -1;
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 20) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } if (x1 < 0) return;
-    const o = document.createElement('canvas'), k = Math.min(1, 160 / Math.max(x1 - x0 + 1, y1 - y0 + 1)); o.width = Math.max(1, Math.round((x1 - x0 + 1) * k)); o.height = Math.max(1, Math.round((y1 - y0 + 1) * k)); const q = o.getContext('2d')!; q.imageSmoothingQuality = 'high'; q.drawImage(c, x0, y0, x1 - x0 + 1, y1 - y0 + 1, 0, 0, o.width, o.height); pics.set(key, o);
-  }; im.src = url; return null;
-}
+/** Modelos em 3D dos aparelhos. Sem placa de vídeo, o palco volta a marcar cada um com um círculo. */
+let actors: Actors | null | undefined;
+const cast = () => { if (actors === undefined) try { actors = new Actors(); } catch { actors = null; } return actors; };
 /** Raio do desenho em pixels: cresce com o palco e encolhe quando a maioria dos aparelhos está junta. */
 const gaps = new WeakMap<Fixture[], number>();
 function radius(fs: Fixture[], s: number): number {
   let m = gaps.get(fs); if (m === undefined) { const near = fs.map((f, i) => fs.reduce((q, o, j) => { const d = Math.hypot(f.pos.x - o.pos.x, f.pos.y - o.pos.y); return j !== i && d > 0.05 && d < q ? d : q; }, Infinity)).sort((x, y) => x - y); m = near[near.length >> 1] ?? Infinity; gaps.set(fs, m); }
-  return Math.max(s < 25 ? 9 : 16, Math.min(30, s * 0.58, m * s * 0.48));
+  return Math.max(s < 25 ? 9 : 16, Math.min(38, s * 0.72, m * s * 0.52));
 }
 interface P { onAim?: (p: { x: number; y: number }, phase: 'down' | 'move' | 'up') => void; onMove?: (f: Fixture, x: number, y: number) => void; onPick?: (id: string, add: boolean) => void; path?: { points: MotionPoint[]; sel?: number; onPoint?: (i: number, x: number, y: number) => void }; targets?: { pos: Vec3; color: string; name: string; on: boolean; ghost?: Vec3 }[]; tip: string; className?: string }
 const AUD = 4;
@@ -38,14 +30,15 @@ export function Stage(props: P) {
     let raf = 0; const c = ref.current!, g = c.getContext('2d')!;
     const draw = () => {
       raf = requestAnimationFrame(draw); const p = get().project; if (!p) return; const d = devicePixelRatio, w = c.clientWidth, h = c.clientHeight; if (!w || !h) return; if (c.width !== Math.round(w * d) || c.height !== Math.round(h * d)) { c.width = Math.round(w * d); c.height = Math.round(h * d); }
+      const now = new Map(p.fixtures.map(f => { const v = valuesOf(f.id), q = follow(f.id, v); return [f.id, { v, pan: q.pan, tilt: q.tilt }]; }));
       const { s, to } = geo(c), S = new Set(get().sel), { targets, path } = pr.current; g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
       const [x0, y0] = to(-p.stage.width / 2, p.stage.depth); g.fillStyle = '#1b1e20'; g.fillRect(x0, y0, p.stage.width * s, p.stage.depth * s); g.lineWidth = 1; g.strokeStyle = '#262a2d'; g.beginPath();
       for (let x = Math.ceil(-p.stage.width / 2); x <= p.stage.width / 2; x++) { const [a, b] = to(x, 0); g.moveTo(a, b); g.lineTo(a, y0); } for (let y = 0; y <= p.stage.depth; y++) { const [a, b] = to(-p.stage.width / 2, y); g.moveTo(a, b); g.lineTo(a + p.stage.width * s, b); } g.stroke();
       const [, front] = to(0, 0); g.fillStyle = '#5c656b'; g.fillRect(x0, front - 1, p.stage.width * s, 2); g.font = '12px "Segoe UI"'; g.textAlign = 'center'; g.fillStyle = '#8b959b'; g.fillText('Plateia', w / 2, to(0, -AUD + 0.4)[1]); g.fillText('Fundo do palco', w / 2, y0 - 8);
       g.globalCompositeOperation = 'lighter';
       for (const f of p.fixtures) {
-        const v = valuesOf(f.id), prf = profileOf(f), fixed = !channelOf(prf, 'PAN'); if (fixed) { if (v.DIM) { const [a, b] = to(f.pos.x, f.pos.y), gr = g.createRadialGradient(a, b, 0, a, b, s * 1.4), col = lightColor(prf, v); gr.addColorStop(0, col + hex2(v.DIM * 0.7)); gr.addColorStop(1, col + '00'); g.fillStyle = gr; g.beginPath(); g.arc(a, b, s * 1.4, 0, 7); g.fill(); } if (!v.DIM) continue; }
-        if (v.PAN === undefined && v.DIM === undefined) continue; const e = fixed ? beamEnd({ ...f, cal: undefined }, 0, restTilt(f), 0, p.stage.height) : beamEnd(f, v.PAN ?? 0, v.TILT ?? 0, 0, p.stage.height), [a, b] = to(f.pos.x, f.pos.y), [q, r] = to(e.x, e.y), col = lightColor(prf, v), dim = v.DIM ?? 35; if (dim <= 0) continue;
+        const { v, pan, tilt } = now.get(f.id)!, prf = profileOf(f), fixed = !channelOf(prf, 'PAN'); if (fixed) { if (v.DIM) { const [a, b] = to(f.pos.x, f.pos.y), gr = g.createRadialGradient(a, b, 0, a, b, s * 1.4), col = lightColor(prf, v); gr.addColorStop(0, col + hex2(v.DIM * 0.7)); gr.addColorStop(1, col + '00'); g.fillStyle = gr; g.beginPath(); g.arc(a, b, s * 1.4, 0, 7); g.fill(); } if (!v.DIM) continue; }
+        if (v.PAN === undefined && v.DIM === undefined) continue; const e = fixed ? beamEnd({ ...f, cal: undefined }, 0, restTilt(f), 0, p.stage.height) : beamEnd(f, pan, tilt, 0, p.stage.height), [a, b] = to(f.pos.x, f.pos.y), [q, r] = to(e.x, e.y), col = lightColor(prf, v), dim = v.DIM ?? 35; if (dim <= 0) continue;
         const L = Math.hypot(e.x - f.pos.x, e.y - f.pos.y, e.z - f.pos.z), rad = Math.max(5, Math.tan((((v.ZOOM ?? (fixed ? 60 : 15)) * 0.2 + 3) * Math.PI) / 360) * L * s), an = Math.atan2(r - b, q - a), gr = g.createLinearGradient(a, b, q, r); gr.addColorStop(0, col + hex2(dim * 0.75)); gr.addColorStop(1, col + hex2(dim * 0.14)); g.fillStyle = gr; g.beginPath(); g.moveTo(a, b); g.lineTo(q - Math.sin(an) * rad, r + Math.cos(an) * rad); g.lineTo(q + Math.sin(an) * rad, r - Math.cos(an) * rad); g.fill();
         // No piso, a luz forma uma mancha. No teto, um anel. Fora do alcance, nada.
         if (e.z > 0.05) { if (Math.abs(e.z - p.stage.height) < 0.05) { g.strokeStyle = col + hex2(dim * 0.9); g.lineWidth = 2; g.setLineDash([5, 4]); g.beginPath(); g.arc(q, r, Math.max(8, rad), 0, 7); g.stroke(); g.setLineDash([]); } continue; }
@@ -53,13 +46,14 @@ export function Stage(props: P) {
       }
       g.globalCompositeOperation = 'source-over';
       if (path && path.points.length) { g.strokeStyle = '#ffb020'; g.lineWidth = 2; g.beginPath(); path.points.forEach((q, i) => { const [a, b] = to(q.x, q.y); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.stroke(); if (path.onPoint) path.points.forEach((q, i) => { const [a, b] = to(q.x, q.y); g.fillStyle = i === path.sel ? '#fff' : i === 0 ? '#3ecf7a' : i === path.points.length - 1 ? '#f0524f' : '#ffb020'; g.beginPath(); g.arc(a, b, i === path.sel ? 7 : 4.5, 0, 7); g.fill(); }); }
-      const R = radius(p.fixtures, s); budget = 1;
-      for (const f of [...p.fixtures.filter(x => !S.has(x.id)), ...p.fixtures.filter(x => S.has(x.id))]) {
-        const [a, b] = to(f.pos.x, f.pos.y), on = S.has(f.id), prf = profileOf(f), pic = picOf(prf); g.beginPath(); g.arc(a, b, R, 0, 7); g.fillStyle = on ? '#4a3a18' : '#30373b'; g.fill();
-        if (pic) { const k = (R * (prf?.image ? 2 : 1.75)) / Math.max(pic.width, pic.height), w2 = pic.width * k, h2 = pic.height * k; g.save(); g.clip(); g.imageSmoothingQuality = 'high'; g.drawImage(pic, a - w2 / 2, b - h2 / 2, w2, h2); g.restore(); }
-        g.beginPath(); g.arc(a, b, R, 0, 7); g.lineWidth = on ? 2.5 : hover.current === f.id ? 2.5 : 1.5; g.strokeStyle = on ? '#ffb020' : hover.current === f.id ? '#e8ecee' : '#5c656b'; g.stroke();
+      const R = radius(p.fixtures, s), order = [...p.fixtures.filter(x => !S.has(x.id)), ...p.fixtures.filter(x => S.has(x.id))], show = cast()?.draw(p.fixtures.map(f => { const o = now.get(f.id)!, prf = profileOf(f), type = shapeOf(prf); return { f, type: ITEMS[type]?.light ? type : 'par', moving: !!channelOf(prf, 'PAN'), pan: o.pan, tilt: o.tilt, color: (o.v.DIM ?? 0) > 0.5 ? lightColor(prf, o.v) : null }; }), Math.ceil(R * 2.5 * d)), index = new Map(p.fixtures.map((f, i) => [f.id, i]));
+      for (const f of order) {
+        const [a, b] = to(f.pos.x, f.pos.y), on = S.has(f.id), lit = on || hover.current === f.id;
+        const sh = g.createRadialGradient(a, b, R * 0.2, a, b, R * 1.15); sh.addColorStop(0, on ? '#ffb02055' : '#8fa3ae3d'); sh.addColorStop(1, on ? '#ffb02000' : '#8fa3ae00'); g.fillStyle = sh; g.beginPath(); g.arc(a, b, R * 1.15, 0, 7); g.fill();
+        if (show) { const [u, t] = show.at(index.get(f.id)!), k = R * 1.25; g.imageSmoothingQuality = 'high'; g.drawImage(show.image, u, t, show.cell, show.cell, a - k, b - k, k * 2, k * 2); }
+        if (lit || !show) { g.beginPath(); g.arc(a, b, R, 0, 7); g.lineWidth = on ? 2.5 : 1.5; g.strokeStyle = on ? '#ffb020' : lit ? '#e8ecee' : '#5c656b'; g.stroke(); }
         // O número continua à vista: é ele que liga o desenho ao patch da mesa.
-        g.font = '600 11px Bahnschrift,"Segoe UI"'; const t = String(f.fid), w2 = g.measureText(t).width + 9, y = b + R + 3; g.fillStyle = on ? '#ffb020' : '#14171a'; g.strokeStyle = on ? '#ffb020' : '#5c656b'; g.lineWidth = 1; g.beginPath(); g.roundRect(a - w2 / 2, y - 7, w2, 14, 7); g.fill(); g.stroke(); g.fillStyle = on ? '#1a1200' : '#e8ecee'; g.textBaseline = 'middle'; g.fillText(t, a, y + 0.5); g.textBaseline = 'alphabetic';
+        g.font = '600 11px Bahnschrift,"Segoe UI"'; const t = String(f.fid), w2 = g.measureText(t).width + 9, y = b + R + 9; g.fillStyle = on ? '#ffb020' : '#14171a'; g.strokeStyle = on ? '#ffb020' : '#5c656b'; g.lineWidth = 1; g.beginPath(); g.roundRect(a - w2 / 2, y - 7, w2, 14, 7); g.fill(); g.stroke(); g.fillStyle = on ? '#1a1200' : '#e8ecee'; g.textBaseline = 'middle'; g.fillText(t, a, y + 0.5); g.textBaseline = 'alphabetic';
       }
       for (const t of targets ?? []) { const [a, b] = to(t.pos.x, t.pos.y); if (t.ghost) { const [m, n] = to(t.ghost.x, t.ghost.y); g.strokeStyle = t.color; g.globalAlpha = 0.5; g.beginPath(); g.arc(m, n, 9, 0, 7); g.stroke(); g.globalAlpha = 1; } g.strokeStyle = t.color; g.lineWidth = 2.5; g.beginPath(); g.arc(a, b, 15, 0, 7); g.moveTo(a - 22, b); g.lineTo(a - 9, b); g.moveTo(a + 9, b); g.lineTo(a + 22, b); g.moveTo(a, b - 22); g.lineTo(a, b - 9); g.moveTo(a, b + 9); g.lineTo(a, b + 22); g.stroke(); if (t.on) { g.fillStyle = t.color; g.beginPath(); g.arc(a, b, 4, 0, 7); g.fill(); } g.fillStyle = '#e8ecee'; g.font = '600 12px "Segoe UI"'; g.fillText(t.name, a, b + 38); }
     }; draw(); return () => cancelAnimationFrame(raf);

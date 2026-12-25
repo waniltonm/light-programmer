@@ -12,6 +12,9 @@ export type ViewName = '3d' | 'top' | 'front' | 'side';
 export interface Size { label: string; def: number; min?: number; max?: number; step?: number; unit?: string; options?: [number, string][] }
 export interface Item { hidden?: boolean; id: string; cat: string; name: string; tag?: string; color?: string; params: Record<string, Size>; surface?: boolean; light?: { y: number; angle: number; len: number; moving?: boolean; kind: string; color?: string; tilt?: number }; screen?: (p: Record<string, number>) => { w: number; h: number; y: number; z: number; flat?: boolean; dim?: number } | null; label?: { kind: string; text?: string; w?: number; h?: number; z?: number; bg?: string; fg?: string }; mounts?: (p: Record<string, number>) => [number[], number[]][] }
 interface Part { cls: string; geometry: THREE.BufferGeometry }
+interface Shapes { body: Part[]; head: Part[] | null; foot?: Part[]; arms?: Part[] }
+/** Base e garfo em separado, com o garfo dentro da base. */
+const chassis = (g: Shapes, body: THREE.Group) => { const arms = new THREE.Group(); body.add(...meshes(g.foot ?? g.body), arms); if (g.arms) arms.add(...meshes(g.arms)); return arms; };
 export const ITEMS: Record<string, Item> = CATALOG;
 export const paramsOf = (type: string, p?: Record<string, number>): Record<string, number> => (ITEMS[type] ? cleanParams(type, p ?? defaults(type)) : {});
 /** O que a tela faz quando o usuário mexe na cena. begin guarda o ponto de desfazer. */
@@ -69,7 +72,43 @@ const CONE = new THREE.CylinderGeometry(1, 0.05, 1, 28, 1, true).translate(0, 0.
 let glow: THREE.Texture | undefined;
 const glowMap = () => (glow ??= canvasTexture(128, 128, g => { const r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, '#fff'); r.addColorStop(0.55, '#777'); r.addColorStop(1, '#000'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); }));
 
-interface Node { id: string; key: string; kind: 'prop' | 'fixture'; group: THREE.Group; box: THREE.Box3; line: THREE.LineSegments; type: string; params: Record<string, number>; lamp?: { body: THREE.Group; head: THREE.Group; lens: THREE.MeshBasicMaterial; cone: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; disc: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; tag: THREE.Sprite; fixture: Fixture; profile?: Profile; landKey?: string; land?: { d: number; n: THREE.Vector3 } | null } }
+/** Pan e Tilt mostrados na tela. A cabeça leva um tempo para chegar, como em um aparelho real. O valor enviado à mesa não muda. */
+const shown = new Map<string, { pan: number; tilt: number; at: number; busy: boolean }>(); const SPEED = { pan: 420, tilt: 300 };
+export function follow(id: string, v: Values) {
+  const now = performance.now(), P = v.PAN ?? 0, T = v.TILT ?? 0, o = shown.get(id); if (!o || now - o.at > 400) { const n = { pan: o && now - o.at < 60000 ? o.pan : P, tilt: o && now - o.at < 60000 ? o.tilt : T, at: now, busy: true }; shown.set(id, n); if (!o) n.busy = false; return n; }
+  const dt = (now - o.at) / 1000, step = (a: number, b: number, m: number) => (Math.abs(b - a) <= m ? b : a + Math.sign(b - a) * m); o.pan = step(o.pan, P, SPEED.pan * dt); o.tilt = step(o.tilt, T, SPEED.tilt * dt); o.at = now; o.busy = o.pan !== P || o.tilt !== T; return o;
+}
+const QX = new THREE.Quaternion(), FLIP = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI);
+/** Vira o corpo e a cabeça conforme a montagem, o Pan e o Tilt. A origem é o ponto de onde sai a luz. */
+function pose(body: THREE.Object3D, arms: THREE.Object3D, head: THREE.Object3D, f: Fixture, moving: boolean, pan: number, tilt: number, y: number) {
+  const a = moving ? beamAngles(f, pan, tilt) : { p: 0, t: restTilt(f) * RAD }, hang = f.mount === 'hang', m = baseOf(f), base = new THREE.Quaternion().setFromEuler(new THREE.Euler(m.lean, m.yaw, 0, 'YXZ')), turn = base.clone().multiply(QX.setFromAxisAngle(Y, a.p));
+  // A base fica presa: só o garfo gira com o Pan.
+  body.quaternion.copy(base); arms.quaternion.setFromAxisAngle(Y, hang ? -a.p : a.p); if (hang) body.quaternion.multiply(FLIP); body.position.set(0, hang ? y : -y, 0).applyQuaternion(base); head.quaternion.copy(turn).multiply(QX.setFromAxisAngle(X, hang ? Math.PI - a.t : a.t)); return base;
+}
+
+/** Aparelhos do palco visto de cima: os mesmos modelos do Ambiente 3D, todos em uma só imagem, um por célula. */
+interface Actor { type: string; group: THREE.Group; body: THREE.Group; arms: THREE.Group; head: THREE.Group; lens: THREE.MeshBasicMaterial; size: number }
+export class Actors {
+  private r: THREE.WebGLRenderer; private s = new THREE.Scene(); private c = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 40); private all = new Map<string, Actor>(); private key = '';
+  constructor() {
+    this.r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); const k = new THREE.DirectionalLight(0xffffff, 13), b = new THREE.DirectionalLight(0xbfe0ff, 7); k.position.set(-5, 6, 4); b.position.set(6, 2, -1); this.s.add(new THREE.HemisphereLight(0xdfeaf2, 0x50585e, 4.6), k, b);
+    this.c.position.set(0, 7, 14); this.c.lookAt(0, 0, 0); this.c.updateMatrixWorld();
+  }
+  private actor(id: string, type: string): Actor {
+    const old = this.all.get(id); if (old?.type === type) return old; if (old) this.s.remove(old.group); const geo = geometryOf(type, paramsOf(type)) as Shapes, group = new THREE.Group(), body = new THREE.Group(), head = new THREE.Group(), lens = new THREE.MeshBasicMaterial(); const arms = chassis(geo, body); if (geo.head) head.add(...meshes(geo.head, undefined, lens));
+    const y = ITEMS[type].light!.y, far = (o: THREE.Object3D, dy: number) => { const q = localBox(o); let m = 0; for (const x of [q.min.x, q.max.x]) for (const h of [q.min.y, q.max.y]) for (const z of [q.min.z, q.max.z]) m = Math.max(m, Math.hypot(x, h + dy, z)); return m; }; group.add(body, head); this.s.add(group); const a = { type, group, body, arms, head, lens, size: Math.max(far(body, -y * 0.55), far(head, y * 0.45)) * 0.92 }; this.all.set(id, a); return a;
+  }
+  /** Desenha todos e devolve a imagem com a posição de cada célula, ou null se não houver placa de vídeo. */
+  draw(list: { f: Fixture; type: string; moving: boolean; pan: number; tilt: number; color: string | null }[], px: number): { image: HTMLCanvasElement; cell: number; at: (i: number) => [number, number] } {
+    const n = Math.max(1, Math.ceil(Math.sqrt(list.length))), rows = Math.max(1, Math.ceil(list.length / n)), cell = Math.min(px, Math.floor(4096 / n)), key = `${cell}|` + list.map(o => `${o.f.id},${o.type},${o.f.mount},${o.f.yaw},${o.f.lean},${o.f.tilt},${o.pan.toFixed(1)},${o.tilt.toFixed(1)},${o.color}`).join('|'), at = (i: number): [number, number] => [(i % n) * cell, Math.floor(i / n) * cell];
+    if (key === this.key) return { image: this.r.domElement, cell, at }; this.key = key; const keep = new Set(list.map(o => o.f.id)); for (const [id, a] of this.all) if (!keep.has(id)) { this.s.remove(a.group); a.lens.dispose(); this.all.delete(id); }
+    const w = this.r.domElement; if (w.width !== n * cell || w.height !== rows * cell) this.r.setSize(n * cell, rows * cell, false); this.c.left = 0; this.c.right = n; this.c.top = 0; this.c.bottom = -rows; this.c.updateProjectionMatrix(); const e = this.c.matrixWorld.elements, R = new THREE.Vector3(e[0], e[1], e[2]), U = new THREE.Vector3(e[4], e[5], e[6]);
+    list.forEach((o, i) => { const a = this.actor(o.f.id, o.type), y = ITEMS[o.type].light!.y, base = pose(a.body, a.arms, a.head, o.f, o.moving, o.pan, o.tilt, y), k = 0.49 / a.size, mid = new THREE.Vector3(0, (o.f.mount === 'hang' ? 1 : -1) * y * 0.45, 0).applyQuaternion(base).multiplyScalar(k); a.lens.color.set(o.color ?? '#8b979e'); a.group.scale.setScalar(k); a.group.position.copy(R).multiplyScalar((i % n) + 0.5).addScaledVector(U, -Math.floor(i / n) - 0.5).sub(mid); });
+    this.r.render(this.s, this.c); return { image: w, cell, at };
+  }
+}
+
+interface Node { id: string; key: string; kind: 'prop' | 'fixture'; group: THREE.Group; box: THREE.Box3; line: THREE.LineSegments; type: string; params: Record<string, number>; lamp?: { body: THREE.Group; arms: THREE.Group; head: THREE.Group; lens: THREE.MeshBasicMaterial; cone: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; disc: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; tag: THREE.Sprite; fixture: Fixture; profile?: Profile; landKey?: string; land?: { d: number; n: THREE.Vector3 } | null } }
 const SPOTS = 6;
 /** Eixos que a ferramenta Puxar altera em cada peça. */
 const axisParam = (type: string, axis: 'x' | 'y' | 'z', p: Record<string, number>) => { const own: Record<string, Partial<Record<'x' | 'y' | 'z', string>>> = { passarela: { z: 'len', x: 't' }, rampa: { z: 'len' }, caminhao: { z: 'len' } }; const k = own[type]?.[axis] ?? { x: ['w', 'len', 's'], y: ['h'], z: ['d', 't'] }[axis].find(n => n in p); return k && k in p ? k : undefined; };
@@ -113,10 +152,10 @@ export class SpaceView {
   private drop(id: string) { const n = this.nodes.get(id); if (!n) return; this.root.remove(n.group); n.group.traverse(o => { if (o instanceof THREE.Sprite) { o.material.map?.dispose(); o.material.dispose(); } }); n.line.geometry.dispose(); this.nodes.delete(id); }
   /** O grupo fica no ponto de onde sai a luz; a base sobe (pendurado) ou desce (piso) a partir dele. */
   private lamp(f: Fixture, type: string, key: string) {
-    const it = ITEMS[type] ?? ITEMS.par, geo = geometryOf(it.id, paramsOf(it.id)) as { body: Part[]; head: Part[] | null }, group = new THREE.Group(), body = new THREE.Group(), head = new THREE.Group(), lens = new THREE.MeshBasicMaterial({ color: 0x333638 });
-    body.add(...meshes(geo.body)); if (geo.head) head.add(...meshes(geo.head, undefined, lens));
+    const it = ITEMS[type] ?? ITEMS.par, geo = geometryOf(it.id, paramsOf(it.id)) as Shapes, group = new THREE.Group(), body = new THREE.Group(), head = new THREE.Group(), lens = new THREE.MeshBasicMaterial({ color: 0x333638 });
+    const arms = chassis(geo, body); if (geo.head) head.add(...meshes(geo.head, undefined, lens));
     const cone = new THREE.Mesh(CONE, beamMat()), disc = new THREE.Mesh(DISC, new THREE.MeshBasicMaterial({ map: glowMap(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })), tag = textSprite(String(f.fid), 0.026, '#ffb020', '#1a1200', true); for (const m of [cone, disc]) { m.raycast = () => {}; m.userData.fx = true; } cone.renderOrder = 2; head.add(cone); tag.position.y = f.mount === 'hang' ? -0.45 : 0.75;
-    group.add(body, head, tag); this.scene.add(disc); const n = this.put(f.id, key, 'fixture', group, it.id, {}); const r = it.light?.y ?? 0.3; n.box = new THREE.Box3(new THREE.Vector3(-0.24, -r, -0.24), new THREE.Vector3(0.24, r, 0.24)); group.remove(n.line); n.line = outline(n.box); group.add(n.line); n.lamp = { body, head, lens, cone, disc, tag, fixture: f }; group.addEventListener('removed', () => this.scene.remove(disc)); return n;
+    group.add(body, head, tag); this.scene.add(disc); const n = this.put(f.id, key, 'fixture', group, it.id, {}); const r = it.light?.y ?? 0.3; n.box = new THREE.Box3(new THREE.Vector3(-0.24, -r, -0.24), new THREE.Vector3(0.24, r, 0.24)); group.remove(n.line); n.line = outline(n.box); group.add(n.line); n.lamp = { body, arms, head, lens, cone, disc, tag, fixture: f }; group.addEventListener('removed', () => this.scene.remove(disc)); return n;
   }
   /** Onde o facho bate: piso, parede, forro ou outra peça sólida. Só recalcula quando algo muda. */
   private landing(n: Node, pos: THREE.Vector3, dir: THREE.Vector3): { d: number; n: THREE.Vector3 } | null {
@@ -128,8 +167,7 @@ export class SpaceView {
   private lamps() {
     const lit: { n: Node; pos: THREE.Vector3; dir: THREE.Vector3; color: THREE.Color; dim: number; half: number }[] = [];
     for (const n of this.nodes.values()) {
-      if (!n.lamp) continue; const { body, head, lens, cone, disc, tag, fixture: f, profile: pr } = n.lamp, L = ITEMS[n.type].light!, v = this.values(f.id), moving = !!channelOf(pr, 'PAN'), a = moving ? beamAngles(f, v.PAN ?? 0, v.TILT ?? 0) : { p: 0, t: restTilt(f) * RAD }, hang = f.mount === 'hang', m = baseOf(f), base = new THREE.Quaternion().setFromEuler(new THREE.Euler(m.lean, m.yaw, 0, 'YXZ')), turn = base.clone().multiply(new THREE.Quaternion().setFromAxisAngle(Y, a.p));
-      body.quaternion.copy(turn); if (hang) body.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(Z, Math.PI)); body.position.set(0, hang ? L.y : -L.y, 0).applyQuaternion(base); n.line.quaternion.copy(base); head.quaternion.copy(turn).multiply(new THREE.Quaternion().setFromAxisAngle(X, hang ? Math.PI - a.t : a.t)); tag.position.set(0, hang ? -0.45 : 0.75, 0); tag.visible = this.opt.ids;
+      if (!n.lamp) continue; const { body, arms, head, lens, cone, disc, tag, fixture: f, profile: pr } = n.lamp, L = ITEMS[n.type].light!, v = this.values(f.id), hang = f.mount === 'hang', q = follow(f.id, v), base = pose(body, arms, head, f, !!channelOf(pr, 'PAN'), q.pan, q.tilt, L.y); if (q.busy) this.dirty = true; n.line.quaternion.copy(base); tag.position.set(0, hang ? -0.45 : 0.75, 0); tag.visible = this.opt.ids;
       const dim = this.opt.beams ? v.DIM ?? 55 : v.DIM ?? 0, color = new THREE.Color(this.colorOf(pr, v)); if (L.color && color.getHex() === 0xffffff) color.set(L.color); const on = dim > 0.5; lens.color.copy(on ? color : new THREE.Color(0x333638)); cone.visible = disc.visible = on; if (!on) continue;
       const dir = new THREE.Vector3(0, 1, 0).applyQuaternion(head.quaternion), pos = n.group.position, half = L.angle * (v.ZOOM === undefined ? 1 : 0.4 + (v.ZOOM / 100) * 1.2) * RAD, hit = this.landing(n, pos, dir), reach = hit?.d ?? Infinity, len = Math.max(0.2, Math.min(reach, L.len)), r = Math.tan(half) * len;
       cone.scale.set(r, len, r); cone.material.uniforms.color.value.copy(color); cone.material.uniforms.power.value = (dim / 100) * (L.kind === 'beam' ? 0.75 : L.kind === 'laser' ? 0.5 : 0.32);

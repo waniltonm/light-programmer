@@ -4,7 +4,7 @@ Programação visual de iluminação para grandMA2, em Windows 10 e 11 (64 bits)
 
 ## Instalar
 
-Baixe `Light-Programmer-Instalador-1.4.0.exe` em [Releases](https://github.com/waniltonm/light-programmer/releases/latest), execute e siga as telas. Não é preciso instalar mais nada. Como o instalador não tem assinatura digital, o Windows pode mostrar "O Windows protegeu o computador": escolha **Mais informações > Executar assim mesmo**.
+Baixe `Light-Programmer-Instalador-1.5.0.exe` em [Releases](https://github.com/waniltonm/light-programmer/releases/latest), execute e siga as telas. Não é preciso instalar mais nada. Como o instalador não tem assinatura digital, o Windows pode mostrar "O Windows protegeu o computador": escolha **Mais informações > Executar assim mesmo**.
 
 O envio por Telnet foi testado em um onPC 3.9.63.11: grupos, presets, efeitos, gravações e cenas foram criados, disparados e conferidos na saída DMX. A saída ao vivo e o seguir alvo também. A importação de arquivos ainda não foi testada. Use primeiro um show de laboratório.
 
