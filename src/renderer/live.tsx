@@ -1,26 +1,16 @@
-import { useEffect, useState } from 'react';
-import { aim } from '../shared/geometry.ts';
-import { channelOf, colorValues } from '../shared/profiles.ts';
+import { useState } from 'react';
 import { parsePatch, type DeskFixture } from '../shared/ma.ts';
-import { type Fixture, type Profile, uid, type Vec3 } from '../shared/types.ts';
-import { checkLink, type CheckRow, deskRate, progValues, release, setProg, takeDesk, useEngine, valuesOf } from './engine.ts';
-import { api, attempt, byIds, confirm, edit, profileOf, toast, useP, useS } from './store.ts';
-import { Btn, Colors, Modal, Panel, Pick, Slide } from './ui.tsx';
+import { type Fixture, type Profile, uid } from '../shared/types.ts';
+import { checkLink, type CheckRow } from './engine.ts';
+import { api, attempt, confirm, edit, toast, useP, useS } from './store.ts';
+import { Btn, Modal, Pick } from './ui.tsx';
 
-export const aimLights = (ids: string[], p: Vec3) => setProg(ids, f => { const pr = profileOf(f), w = valuesOf(f.id), a = pr && aim(f, pr, p, w.PAN === undefined ? undefined : { pan: w.PAN, tilt: w.TILT }); return a && { PAN: a.pan, TILT: a.tilt }; });
-
-/** Operação da mesa dentro do Ambiente 3D. */
-export function LivePanel({ sel }: { sel: string[] }) {
-  useEngine(); const p = useP(), link = useS(s => s.link), out = useS(s => s.out), desk = useS(s => s.desk), fs = byIds(sel), v = fs[0] ? progValues(fs[0].id) : {}, real = link.state === 'online' && link.mode === 'real', [hex, setHex] = useState<string>(), [rate, setRate] = useState(0), [busy, setBusy] = useState(false), [res, setRes] = useState<{ rows: CheckRow[]; ms: number } | null>(null);
-  useEffect(() => { if (!desk) return; const h = setInterval(() => setRate(deskRate()), 1000); return () => clearInterval(h); }, [desk]);
-  const has = (a: string) => fs.some(f => channelOf(profileOf(f), a)), cmd = (c: string) => void attempt(async () => { const [r] = await api.send([c]); if (r && r.status !== 'ok') toast(`${c}: ${r.error || 'sem confirmação da mesa'}`, 'bad'); });
+/** Envia valores a cada aparelho, lê a saída da mesa e compara. */
+export function LinkTest() {
+  const real = useS(s => s.link.state === 'online' && s.link.mode === 'real'), has = useS(s => !!s.project?.fixtures.length), [busy, setBusy] = useState(false), [res, setRes] = useState<{ rows: CheckRow[]; ms: number } | null>(null);
   const test = async () => { if (!(await confirm('Testar os dois lados?', 'Todos os aparelhos do projeto vão se mover e acender por alguns segundos, com valores diferentes, e depois são liberados.', 'Testar', false))) return; setBusy(true); try { const r = await attempt(checkLink); if (r) setRes(r); else toast('O teste não começou. Confira a conexão e o modo Real.', 'bad'); } finally { setBusy(false); } };
-  return <Panel title="Mesa ao vivo"><p className={desk && out ? 'good' : 'muted'}>{link.state !== 'online' ? 'Conecte na tela Mesa para operar daqui.' : `${desk ? `Recebendo da mesa, ${rate.toFixed(0)} leituras por segundo` : 'Ver a mesa desligado'}. ${out ? 'Enviando ao vivo.' : 'Saída ao vivo desligada: o que você mexer fica só na tela.'}`}</p>
-    {fs.length > 0 && <>{has('DIM') && <Slide label="Dimmer" tip="Intensidade dos aparelhos selecionados." value={v.DIM} set={DIM => setProg(sel, () => ({ DIM }))} />}{has('ZOOM') && <Slide label="Zoom" tip="Abertura do facho dos aparelhos selecionados." value={v.ZOOM} set={ZOOM => setProg(sel, () => ({ ZOOM }))} />}{(has('COLORRGB1') || has('COLOR1')) && <Colors value={hex} set={c => { setHex(c); setProg(sel, f => colorValues(profileOf(f)!, c)?.values); }} />}
-      <div className="row"><Btn icon="desk" tip="Copia para o programador o que a mesa mostra nestes aparelhos." disabled={!desk} why="Ligue Ver a mesa primeiro." onClick={() => void attempt(() => takeDesk(sel))}>Trazer</Btn><Btn icon="undo" tip="Solta a seleção e devolve o controle ao show da mesa." onClick={() => void release('prog', sel)}>Soltar</Btn></div></>}
-    {p.scenes.length > 0 && <ul className="list small">{p.scenes.map(s => <li key={s.id} className="row"><span>{s.name}</span><Btn icon="play" label={`Dispara ${s.name}`} tip={`Dispara a próxima cue de ${s.name} na mesa.`} disabled={!real} why="Conecte e entre no modo Real." onClick={() => cmd(`Go Sequence ${s.maId}`)} /><Btn icon="stop" label={`Desliga ${s.name}`} tip={`Desliga ${s.name} na mesa.`} disabled={!real} why="Conecte e entre no modo Real." onClick={() => cmd(`Off Sequence ${s.maId}`)} /></li>)}</ul>}
-    <Btn icon="check" tip="Envia valores a cada aparelho, lê o que saiu da mesa e mostra quem não bateu." disabled={!real || busy} why={busy ? 'Aguarde o teste atual.' : 'Conecte e entre no modo Real.'} onClick={() => void test()}>{busy ? 'Testando' : 'Testar os dois lados'}</Btn>
-    {res && <Modal title={res.rows.every(r => r.ok) ? 'Os dois lados estão iguais' : 'Há diferenças entre os dois lados'} close={() => setRes(null)}><p>{res.rows.filter(r => r.ok).length} de {res.rows.length} aparelhos certos{res.ms ? `, com resposta em ${(res.ms / 1000).toFixed(1).replace('.', ',')} s` : ''}.</p><div className="scroll"><table><thead><tr><th>ID</th><th>Aparelho</th><th>Resultado</th></tr></thead><tbody>{res.rows.map((r, i) => <tr key={i}><td>{r.fid}</td><td>{r.name}</td><td className={r.ok ? 'good' : 'bad'}>{r.note}</td></tr>)}</tbody></table></div><div className="row foot"><i className="gap" /><Btn kind="primary" tip="Fecha o resultado." onClick={() => setRes(null)}>Fechar</Btn></div></Modal>}</Panel>;
+  return <><Btn icon="check" tip="Envia valores a cada aparelho, lê o que saiu da mesa e mostra quem não bateu." disabled={!real || !has || busy} why={busy ? 'Aguarde o teste atual.' : !has ? 'Abra um projeto com aparelhos.' : 'Conecte e entre no modo Real.'} onClick={() => void test()}>{busy ? 'Testando' : 'Testar os dois lados'}</Btn>
+    {res && <Modal title={res.rows.every(r => r.ok) ? 'Os dois lados estão iguais' : 'Há diferenças entre os dois lados'} close={() => setRes(null)}><p>{res.rows.filter(r => r.ok).length} de {res.rows.length} aparelhos certos{res.ms ? `, com resposta em ${(res.ms / 1000).toFixed(1).replace('.', ',')} s` : ''}.</p><div className="scroll"><table><thead><tr><th>ID</th><th>Aparelho</th><th>Resultado</th></tr></thead><tbody>{res.rows.map((r, i) => <tr key={i}><td>{r.fid}</td><td>{r.name}</td><td className={r.ok ? 'good' : 'bad'}>{r.note}</td></tr>)}</tbody></table></div><div className="row foot"><i className="gap" /><Btn kind="primary" tip="Fecha o resultado." onClick={() => setRes(null)}>Fechar</Btn></div></Modal>}</>;
 }
 
 const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);

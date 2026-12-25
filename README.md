@@ -6,7 +6,7 @@ Programação visual de iluminação para grandMA2, em Windows 10 e 11 (64 bits)
 
 Baixe `Light-Programmer-Instalador-1.6.0.exe` em [Releases](https://github.com/waniltonm/light-programmer/releases/latest), execute e siga as telas. Não é preciso instalar mais nada. Como o instalador não tem assinatura digital, o Windows pode mostrar "O Windows protegeu o computador": escolha **Mais informações > Executar assim mesmo**.
 
-O envio por Telnet foi testado em um onPC 3.9.63.11: grupos, presets, efeitos, gravações e cenas foram criados, disparados e conferidos na saída DMX. A saída ao vivo e o seguir alvo também. Com **Ver a mesa**, o palco e o Ambiente 3D mostram em tempo real o que sai dela, e o painel **Mesa ao vivo** opera a mesa de dentro do 3D. A importação de arquivos ainda não foi testada. Use primeiro um show de laboratório.
+O envio por Telnet foi testado em um onPC 3.9.63.11: grupos, presets, efeitos, gravações e cenas foram criados, disparados e conferidos na saída DMX. A saída ao vivo e o seguir alvo também. Com **Ver a mesa**, o palco mostra em tempo real o que sai dela, em 2D ou 3D. A tela **Controle** reúne posição, cor, presets, cenas e alvo, com painéis na lateral ou embaixo, ou no layout **Mesa**, com encoders, faders e teclas. A importação de arquivos ainda não foi testada. Use primeiro um show de laboratório.
 
 ## Ambiente 3D
 

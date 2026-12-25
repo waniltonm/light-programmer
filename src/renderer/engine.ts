@@ -74,7 +74,7 @@ export async function checkLink(): Promise<{ rows: CheckRow[]; ms: number } | nu
 export async function takeDesk(ids: string[]) {
   const [r] = await api.send(['List SpecialMaster 2.1']), gm = r?.status === 'ok' ? parseMaster(r.reply) : null;
   const n = setProg(ids, f => { const v = desk.get(f.id); return v && { ...v, ...(v.DIM !== undefined && gm ? { DIM: Math.min(100, Math.round((v.DIM / gm) * 1000) / 10) } : {}) }; });
-  toast(n ? `Valores de ${n} ${n === 1 ? 'aparelho trazidos' : 'aparelhos trazidos'} da mesa.${gm === 0 ? ' O Grand Master está em zero: confira o dimmer.' : ''}` : 'A mesa ainda não informou estes aparelhos.', n ? 'ok' : 'bad');
+  toast(n ? `Valores de ${n} ${n === 1 ? 'aparelho trazidos' : 'aparelhos trazidos'} da mesa.${gm === 0 ? ' O Grand Master está em zero: confira o dimmer.' : ''}` : 'A mesa não informou estes aparelhos.', n ? 'ok' : 'bad');
 }
 export const isTracking = (id: string) => tracks.has(id);
 export const trackPos = (id: string) => tracks.get(id)?.cur;
@@ -99,6 +99,8 @@ export function setProg(ids: string[], make: (f: Fixture, i: number, n: number) 
   bump(); return used;
 }
 export const progValues = (id: string): Values => live.layers.get('prog')?.values.get(id) ?? {};
+/** Intensidade total enquanto o botão estiver apertado. */
+export function flash(ids: string[], on: boolean) { if (!on) { void release('flash', ids); return; } for (const f of byIds(ids)) { const p = profileOf(f), v = p && clampValues(p, { DIM: 100 }); if (v?.DIM !== undefined) live.set('flash', 'Flash', 8, f.id, v); } bump(); }
 export const setPreviewFx = (e: Effect | null) => { fx = e && { e, t0: fx?.e.id === e.id ? fx.t0 : performance.now() }; preview = null; bump(); };
 export function playMotion(m: Motion | null) { if (!m) { motion = null; void release('motion'); return; } if (motion && motion.m.id !== m.id) void release('motion'); motion = { m, pts: smoothPoints(m.points, m.smooth), t0: performance.now(), at: 0, paused: false }; bump(); }
 export const pauseMotion = () => { if (!motion) return; motion.paused = !motion.paused; motion.t0 = performance.now() - motion.at; bump(); };
