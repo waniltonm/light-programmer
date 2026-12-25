@@ -1,0 +1,71 @@
+import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron';
+import fs from 'node:fs';
+import path from 'node:path';
+import { Store } from './db.ts';
+import { MaLink } from './telnet.ts';
+import { startTrainer } from './trainer.ts';
+import type { Api, CALLS } from './api.ts';
+import type { Profile } from '../shared/types.ts';
+import { slug } from '../shared/exporter.ts';
+
+if (process.env.LP_DATA) app.setPath('userData', process.env.LP_DATA);
+if (!app.requestSingleInstanceLock()) app.quit(); else void app.whenReady().then(start);
+let win: BrowserWindow | undefined, dirty = false;
+app.on('second-instance', () => { if (win?.isMinimized()) win.restore(); win?.focus(); });
+
+function start() {
+  Menu.setApplicationMenu(null);
+  const data = app.getPath('userData'), backups = path.join(data, 'backups');
+  let store: Store;
+  try { store = new Store(path.join(data, 'light-programmer.db')); }
+  catch (e) { dialog.showErrorBox('Light Programmer', `Não foi possível abrir o banco de dados.\n\n${(e as Error).message}\n\nHá cópias de segurança em:\n${backups}`); return app.quit(); }
+  const autoBackup = () => { try { store.backup(backups); } catch (e) { console.error(e); } };
+  if (store.projects().length) autoBackup();
+  setInterval(() => { if (store.projects().length) autoBackup(); }, 30 * 60e3).unref();
+  const link = new MaLink(); let trainer: Awaited<ReturnType<typeof startTrainer>> | undefined;
+  const emit = (ev: string, v?: unknown) => { if (win && !win.isDestroyed()) win.webContents.send(ev, v); };
+  link.on('state', v => emit('state', v)); link.on('streamfail', v => emit('streamfail', v)); link.on('log', v => { store.logCommand(v); emit('log', v); });
+
+  const saveText = async (name: string, ext: string, label: string, text: string) => { const r = await dialog.showSaveDialog(win!, { defaultPath: path.join(app.getPath('documents'), name), filters: [{ name: label, extensions: [ext] }] }); if (r.canceled || !r.filePath) return null; fs.writeFileSync(r.filePath, text); return r.filePath; };
+  const openText = async (ext: string, label: string) => { const r = await dialog.showOpenDialog(win!, { properties: ['openFile'], filters: [{ name: label, extensions: [ext] }] }); return r.canceled ? null : fs.readFileSync(r.filePaths[0], 'utf8'); };
+  const safe = (base: string, rel: string) => { const f = path.resolve(base, rel); if (!f.startsWith(path.resolve(base) + path.sep)) throw new Error('Caminho inválido.'); return f; };
+  const maRoot = path.join(process.env.ProgramData ?? 'C:\\ProgramData', 'MA Lighting Technologies', 'grandma');
+  const findOnpc = async () => { try { return fs.readdirSync(maRoot).filter(d => /^gma2_V_/i.test(d)).map(d => path.join(maRoot, d)); } catch { return []; } };
+
+  const h: { [K in (typeof CALLS)[number]]: Api[K] } = {
+    boot: async () => ({ projects: store.projects(), profiles: store.profiles(), settings: store.settings(), link: link.info, version: app.getVersion(), log: store.commands(), dataDir: data }),
+    projects: async () => store.projects(), load: async id => store.load(id), save: async p => store.save(p), removeProject: async id => { autoBackup(); store.removeProject(id); },
+    history: async id => store.history(id), historyData: async id => store.historyData(id),
+    saveProfile: async p => store.saveProfile(p), removeProfile: async id => store.removeProfile(id), setSetting: async (k, v) => store.setSetting(k, v),
+    exportProject: async id => saveText(`${slug(store.load(id)?.name ?? 'projeto')}.lpproj`, 'lpproj', 'Projeto Light Programmer', store.exportProject(id)),
+    importProject: async () => { const t = await openText('lpproj', 'Projeto Light Programmer'); return t === null ? null : store.importProject(t); },
+    exportProfile: async p => saveText(`${slug(p.model)}.lpfixture`, 'lpfixture', 'Perfil de aparelho', JSON.stringify({ format: 'light-programmer-fixture/1', profile: { ...p, builtin: undefined } }, null, 2)),
+    importProfile: async () => { const t = await openText('lpfixture', 'Perfil de aparelho'); if (t === null) return null; let d: { format?: string; profile?: Profile } = {}; try { d = JSON.parse(t); } catch { /* tratado abaixo */ } if (d.format !== 'light-programmer-fixture/1' || !Array.isArray(d.profile?.channels)) throw new Error('O arquivo não é um perfil do Light Programmer.'); return d.profile; },
+    backup: async () => store.backup(backups), openBackups: async () => { fs.mkdirSync(backups, { recursive: true }); await shell.openPath(backups); },
+    pickImage: async () => { const r = await dialog.showOpenDialog(win!, { properties: ['openFile'], filters: [{ name: 'Imagens', extensions: ['png', 'jpg', 'jpeg', 'webp'] }] }); if (r.canceled) return null; const f = r.filePaths[0]; if (fs.statSync(f).size > 5e6) throw new Error('A imagem passa de 5 MB.'); return `data:image/${path.extname(f).slice(1).toLowerCase().replace('jpg', 'jpeg')};base64,${fs.readFileSync(f).toString('base64')}`; },
+    writePackage: async (files, name) => { const r = await dialog.showOpenDialog(win!, { title: 'Onde salvar o pacote', defaultPath: app.getPath('documents'), properties: ['openDirectory', 'createDirectory'] }); if (r.canceled) return null; let dir = path.join(r.filePaths[0], slug(name)); for (let i = 2; fs.existsSync(dir); i++) dir = path.join(r.filePaths[0], `${slug(name)}_${i}`); for (const [f, t] of Object.entries(files)) { const o = safe(dir, f); fs.mkdirSync(path.dirname(o), { recursive: true }); fs.writeFileSync(o, t); } return dir; },
+    findOnpc,
+    installPackage: async (files, dir) => { if (!(await findOnpc()).includes(dir)) throw new Error('Pasta da grandMA2 não encontrada.'); const copied: string[] = [], skipped: string[] = []; for (const [f, t] of Object.entries(files)) { if (!/^(plugins|macros)\//.test(f)) continue; const o = safe(dir, f); fs.mkdirSync(path.dirname(o), { recursive: true }); try { fs.writeFileSync(o, t, { flag: 'wx' }); copied.push(o); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e; skipped.push(o); } } return { copied, skipped }; },
+    reveal: async p => { shell.showItemInFolder(p); },
+    connect: (a, b, c, d) => link.connect(a, b, c, d), disconnect: async () => link.disconnect(),
+    trainer: async () => { trainer ??= await startTrainer(); return link.connect('127.0.0.1', trainer.port, 'treino', 'treino'); },
+    setMode: async m => link.setMode(m), send: (c, k) => link.send(c, k), create: (b, o) => link.create(b, o), panic: r => link.panic(r), release: l => link.release(l),
+    fullscreen: async () => { win?.setFullScreen(!win.isFullScreen()); },
+  };
+  for (const [k, f] of Object.entries(h)) ipcMain.handle(k, (_e, ...a) => (f as (...x: unknown[]) => unknown)(...a));
+  ipcMain.on('stream', (_e, l: string[]) => link.stream(l)); ipcMain.on('dirty', (_e, d: boolean) => { dirty = d; });
+
+  win = new BrowserWindow({ width: 1440, height: 900, minWidth: 1024, minHeight: 680, show: false, backgroundColor: '#111315', title: 'Light Programmer', icon: path.join(__dirname, 'icon.png'), webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false, backgroundThrottling: false } });
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); win.webContents.on('will-navigate', e => e.preventDefault());
+  win.webContents.session.setPermissionRequestHandler((_w, _p, cb) => cb(false));
+  win.once('ready-to-show', () => { if (!process.env.LP_HIDDEN) { win!.maximize(); win!.show(); } });
+  let closing = false;
+  win.on('close', e => {
+    if (closing) return; e.preventDefault(); closing = true;
+    const end = () => { link.disconnect(); trainer?.close(); try { store.close(); } catch { /* já fechado */ } win?.destroy(); };
+    // A interface salva o que falta e libera o controle externo antes de sair.
+    const t = setTimeout(end, 6000); ipcMain.once('flushed', () => { clearTimeout(t); end(); }); emit('flush', dirty);
+  });
+  app.on('window-all-closed', () => app.quit());
+  void win.loadFile(path.join(__dirname, 'index.html'));
+}

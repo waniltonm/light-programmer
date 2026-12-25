@@ -1,0 +1,172 @@
+import type { Effect, Fixture, Group, MacroObj, Motion, Preset, Profile, Project, Scene, Values } from './types.ts';
+import { PRESET_POOL } from './types.ts';
+import { capabilities } from './profiles.ts';
+import { FX, isNative, loopMs, periodMs, phaseSpan, sampleFx } from './fx.ts';
+import { duration, motionValues, sampleMotion, smoothPoints } from './motion.ts';
+
+/** Remove o que quebraria a linha de comando da MA2: aspas, ponto e vírgula, $, quebras. */
+export const maName = (s: string) => s.replace(/["$;@\r\n\t]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Sem nome';
+const num = (v: number) => String(+v.toFixed(3));
+export const list = (ids: number[]) => [...ids].sort((a, b) => a - b).join(' + ');
+export const COLOR_ATTRS = ['COLORRGB1', 'COLORRGB2', 'COLORRGB3', 'COLOR1'];
+
+/** Monta o mínimo de linhas: aparelhos com o mesmo valor vão juntos. */
+export function valueLines(perFixture: { fid: number; values: Values }[]): string[] {
+  const by = new Map<string, number[]>();
+  for (const { fid, values } of perFixture) for (const [a, v] of Object.entries(values)) { const k = `${a}|${num(v)}`; by.set(k, [...(by.get(k) ?? []), fid]); }
+  return [...by].map(([k, ids]) => { const [a, v] = k.split('|'); return `Fixture ${list(ids)} Attribute "${a}" At ${v}`; });
+}
+export const releaseLines = (items: { fid: number; attrs: string[] }[]): string[] => {
+  const by = new Map<string, number[]>(); for (const { fid, attrs } of items) for (const a of attrs) by.set(a, [...(by.get(a) ?? []), fid]);
+  const sel = new Map<string, string[]>(); for (const [a, ids] of by) sel.set(list(ids), [...(sel.get(list(ids)) ?? []), a]);
+  return [...sel].flatMap(([ids, attrs]) => ['ClearSelection', `SelFix Fixture ${ids}`, ...attrs.map(a => `Off Attribute "${a}"`), 'ClearSelection']);
+};
+
+/** Um bloco cria um objeto. ref é o endereço usado para checar se já existe e se foi criado. */
+export interface Block { type: string; name: string; ref: string; lines: string[]; warnings: string[]; needs: string[] }
+export interface Ctx { project: Project; profiles: Profile[] }
+const prof = (c: Ctx, f: Fixture) => c.profiles.find(p => p.id === f.profileId);
+export const fixturesOf = (c: Ctx, groupId?: string): Fixture[] => (c.project.groups.find(g => g.id === groupId)?.fixtureIds ?? []).flatMap(id => c.project.fixtures.find(f => f.id === id) ?? []);
+export const presetRef = (p: Preset) => `Preset ${PRESET_POOL[p.category]}.${p.maId}`;
+
+export function groupBlock(c: Ctx, g: Group): Block {
+  const f = fixturesOf(c, g.id);
+  // Um comando por aparelho mantém a ordem de seleção, que define a fase dos efeitos.
+  return { type: 'Grupo', name: g.name, ref: `Group ${g.maId}`, needs: [], warnings: f.length ? [] : ['Grupo sem aparelhos.'], lines: f.length ? ['ClearAll', ...f.map(x => `SelFix Fixture ${x.fid}`), `Store Group ${g.maId} /nc`, `Label Group ${g.maId} "${maName(g.name)}"`, 'ClearAll'] : [] };
+}
+export function presetBlock(c: Ctx, p: Preset): Block {
+  const vals = Object.entries(p.perFixture).flatMap(([id, values]) => { const f = c.project.fixtures.find(x => x.id === id); return f && Object.keys(values).length ? [{ fid: f.fid, values }] : []; });
+  const ref = presetRef(p);
+  return { type: 'Preset', name: p.name, ref, needs: [], warnings: vals.length ? [] : ['Preset sem valores para os aparelhos do projeto.'], lines: vals.length ? ['ClearAll', ...valueLines(vals), `Store ${ref} /selective /nc`, `Label ${ref} "${maName(p.name)}"`, 'ClearAll'] : [] };
+}
+/** Números do Form Pool padrão observados em plugins publicados. Conferir no show de laboratório. */
+export const FORMS = { sin: 8, cos: 9 };
+export function effectBlock(c: Ctx, e: Effect): Block {
+  const all = fixturesOf(c, e.groupId), pos = all.filter(f => { const p = prof(c, f); return p && capabilities(p).has('position'); });
+  if (!isNative(e)) return bakedEffect(c, e, all);
+  const lines: [string, number, number, number][] = [];
+  const pan = (form: number, k = 1) => lines.push(['PAN', form, e.sizePan, k]), tilt = (form: number, k = 1) => lines.push(['TILT', form, e.sizeTilt, k]);
+  if (e.kind === 'circle') { pan(FORMS.sin); tilt(FORMS.cos); }
+  else if (e.kind === 'eight') { pan(FORMS.sin); tilt(FORMS.sin, 2); }
+  else if (e.kind === 'sweep') pan(FORMS.sin);
+  else if (e.kind === 'diagonal') { pan(FORMS.sin); tilt(FORMS.sin); }
+  else tilt(FORMS.sin);
+  const id = `1.${e.maId}`, span = phaseSpan(e), g = c.project.groups.find(x => x.id === e.groupId);
+  return {
+    type: 'Efeito nativo', name: e.name, ref: `Effect ${id}`, needs: g ? [`Group ${g.maId}`] : [], warnings: pos.length ? [] : ['O grupo não tem aparelhos com Pan/Tilt.'],
+    lines: pos.length ? ['ClearAll', ...lines.flatMap(([attr, form, size, k], i) => [
+      ...pos.map(f => `SelFix Fixture ${f.fid}`), `Store Effect ${id}.${i + 1} /o /nc`, `Assign Attribute "${attr}" Effect ${id}.${i + 1}`, `Assign Form ${form} Effect ${id}.${i + 1}`,
+      `Assign Effect ${id}.${i + 1} /mode="rel"`, `Assign Effect ${id}.${i + 1} /lowvalue=${num(-size)} /highvalue=${num(size)}`, `Assign Effect ${id}.${i + 1} /speed=${num(e.bpm * k)}`,
+      `Assign Effect ${id}.${i + 1} /phase="0..${num(span * k)}"`, `Assign Effect ${id}.${i + 1} /dir="${e.reverse ? '<' : '>'}"`, 'ClearAll']), `Label Effect ${id} "${maName(e.name)}"`] : [],
+  };
+}
+const MAX_STEPS = 240;
+function timeline(type: string, name: string, seq: number, steps: { dt: number; fade: number; lines: string[] }[], loop: boolean, warnings: string[]): Block {
+  const s = `Sequence ${seq}`;
+  return { type, name, ref: s, needs: [], warnings, lines: steps.length ? ['ClearAll', ...steps.flatMap((st, i) => {
+    const q = `Cue ${i + 1} ${s}`, last = i === steps.length - 1;
+    return [...st.lines, `Store ${q} /nc`, `Assign Fade ${num(st.fade)} ${q}`, ...(i ? [`Assign ${q} /trig="time" /trigtime=${num(st.dt)}`] : []), ...(last && loop ? [`Assign ${q} /cmd="Goto Cue 1 ${s}"`] : [])];
+  }), `Label ${s} "${maName(name)}"`, 'ClearAll'] : [] };
+}
+function bakedEffect(c: Ctx, e: Effect, fixtures: Fixture[]): Block {
+  const warnings: string[] = [], total = loopMs(e), chase = FX[e.kind].group === 'Chase', n = fixtures.length;
+  const per = chase ? (e.kind === 'colorchase' ? e.colors.length : e.kind === 'gobochase' ? e.gobos.length : e.distribution === 'sync' ? Math.max(2, n) : n) : 16;
+  const wanted = Math.round((total / periodMs(e)) * Math.max(1, per)), count = Math.min(MAX_STEPS, wanted);
+  if (count < wanted) warnings.push(`Reduzido de ${wanted} para ${count} passos.`);
+  const steps = Array.from({ length: n ? count : 0 }, (_, k) => ({ dt: total / count / 1000, fade: chase ? 0 : total / count / 1000, lines: valueLines(fixtures.flatMap((f, i) => { const p = prof(c, f); return p ? [{ fid: f.fid, values: sampleFx(e, p, i, n, (k * total) / count + (chase ? 1 : 0)) }] : []; })) }));
+  const useful = steps.some(s => s.lines.length) ? steps : [];
+  if (!useful.length) warnings.push('Nenhum aparelho do grupo tem os atributos deste efeito.');
+  return timeline('Efeito em cues', e.name, e.maId, useful, true, warnings);
+}
+export function motionBlock(c: Ctx, m: Motion): Block {
+  const warnings: string[] = [], pts = smoothPoints(m.points, m.smooth), total = duration(m) / m.speed;
+  let step = Math.max(50, m.stepMs); if (total / step > MAX_STEPS) { step = total / MAX_STEPS; warnings.push(`Passo aumentado para ${Math.round(step)} ms para caber em ${MAX_STEPS} cues.`); }
+  const fx = m.fixtureIds.flatMap(id => c.project.fixtures.find(f => f.id === id) ?? []), prev: Record<string, Values> = {};
+  const count = total ? Math.ceil(total / step) + 1 : 0, dt = count > 1 ? total / (count - 1) / 1000 : 0;
+  const steps = Array.from({ length: count }, (_, k) => { const s = sampleMotion({ ...m, loop: false }, (k * total) / (count - 1), pts)!; return { dt, fade: m.interp === 'hold' ? 0 : dt, lines: valueLines(fx.flatMap(f => { const p = prof(c, f); if (!p) return []; const v = motionValues(m, s.p, f, p, prev[f.id]); prev[f.id] = v; return [{ fid: f.fid, values: v }]; })) }; });
+  if (!steps.some(s => s.lines.length)) warnings.push('A gravação não gera valores para os aparelhos escolhidos.');
+  return timeline('Movimento', m.name, m.maId, steps.some(s => s.lines.length) ? steps : [], m.loop, warnings);
+}
+export function sceneBlock(c: Ctx, s: Scene): Block {
+  const S = `Sequence ${s.maId}`, warnings: string[] = [], needs = new Set<string>(), lines = ['ClearAll']; let running: string[] = [];
+  s.cues.forEach((q, i) => {
+    const Q = `Cue ${i + 1} ${S}`, cmds: string[] = running.map(r => `Off ${r}`); running = [];
+    if (!q.items.length) warnings.push(`Cue ${i + 1} está vazia.`);
+    // Presets antes dos efeitos: o efeito relativo precisa de uma posição de base.
+    for (const it of [...q.items].sort((a, b) => Number(a.kind === 'effect') - Number(b.kind === 'effect'))) {
+      const g = c.project.groups.find(x => x.id === it.groupId); if (!g) { warnings.push(`Cue ${i + 1}: grupo não encontrado.`); continue; }
+      if (it.kind === 'preset') {
+        const p = c.project.presets.find(x => x.id === it.refId); if (!p) { warnings.push(`Cue ${i + 1}: preset não encontrado.`); continue; }
+        if (!g.fixtureIds.some(id => p.perFixture[id])) warnings.push(`Cue ${i + 1}: "${p.name}" não tem valores para "${g.name}".`);
+        needs.add(`Group ${g.maId}`); needs.add(presetRef(p)); lines.push(`Group ${g.maId} At ${presetRef(p)}`);
+      } else {
+        const e = c.project.effects.find(x => x.id === it.refId); if (!e) { warnings.push(`Cue ${i + 1}: efeito não encontrado.`); continue; }
+        if (isNative(e)) {
+          needs.add(`Group ${g.maId}`); needs.add(`Effect 1.${e.maId}`);
+          if (!q.items.some(o => o.groupId === g.id && o.kind === 'preset' && ['position', 'all'].includes(c.project.presets.find(p => p.id === o.refId)?.category ?? ''))) lines.push(...valueLines(fixturesOf(c, g.id).filter(f => { const p = prof(c, f); return p && capabilities(p).has('position'); }).map(f => ({ fid: f.fid, values: { PAN: e.centerPan, TILT: e.centerTilt } }))));
+          lines.push(`Group ${g.maId} At Effect 1.${e.maId}`);
+        } else { needs.add(`Sequence ${e.maId}`); cmds.push(`Go Sequence ${e.maId}`); running.push(`Sequence ${e.maId}`); if (e.groupId !== g.id) warnings.push(`Cue ${i + 1}: "${e.name}" foi criado para outro grupo.`); }
+      }
+    }
+    const m = c.project.macros.find(x => x.id === q.macroId); if (m) { needs.add(`Macro 1.${m.maId}`); cmds.push(`Macro 1.${m.maId}`); }
+    lines.push(`Store ${Q} /nc`, `Label ${Q} "${maName(q.name)}"`, `Assign Fade ${num(q.fade)} ${Q}`, `Assign Delay ${num(q.delay)} ${Q}`);
+    if (q.trig === 'follow') lines.push(`Assign ${Q} /trig="follow"`);
+    if (q.trig === 'time') lines.push(`Assign ${Q} /trig="time" /trigtime=${num(q.trigTime)}`);
+    if (cmds.length) lines.push(`Assign ${Q} /cmd="${[...new Set(cmds)].join('; ')}"`);
+    lines.push('ClearAll');
+  });
+  lines.push(`Label ${S} "${maName(s.name)}"`);
+  if (s.executor) { if (/^\d+\.\d+$/.test(s.executor)) lines.push(`Assign ${S} At Executor ${s.executor}`); else warnings.push('Executor inválido: use página.número, por exemplo 1.5.'); }
+  if (!s.cues.length) warnings.push('Cena sem cues.');
+  return { type: 'Cena', name: s.name, ref: S, needs: [...needs], warnings, lines: s.cues.length ? lines : [] };
+}
+
+export interface MacroLine { text: string; delay?: number }
+export function macroLines(c: Ctx, m: MacroObj): { lines: MacroLine[]; errors: string[]; needs: string[] } {
+  const lines: MacroLine[] = [], errors: string[] = [], needs = new Set<string>(); let cond = '';
+  m.steps.forEach((s, i) => {
+    const at = `Passo ${i + 1}`; let text = '';
+    if (s.kind === 'group') { const g = c.project.groups.find(x => x.id === s.ref); if (g) { text = `SelFix Group ${g.maId}`; needs.add(`Group ${g.maId}`); } else errors.push(`${at}: escolha um grupo.`); }
+    else if (s.kind === 'preset') { const p = c.project.presets.find(x => x.id === s.ref); if (p) { text = `At ${presetRef(p)}`; needs.add(presetRef(p)); } else errors.push(`${at}: escolha um preset.`); }
+    else if (s.kind === 'effect') { const e = c.project.effects.find(x => x.id === s.ref); if (e) { const r = isNative(e) ? `Effect 1.${e.maId}` : `Sequence ${e.maId}`; text = isNative(e) ? `At ${r}` : `Go ${r}`; needs.add(r); } else errors.push(`${at}: escolha um efeito.`); }
+    else if (s.kind === 'wait') { if (!((s.seconds ?? 0) > 0)) errors.push(`${at}: informe um tempo maior que zero.`); else { lines.push({ text: '', delay: s.seconds }); return; } }
+    else if (s.kind === 'execGo' || s.kind === 'execOff') { if (/^\d+(\.\d+)?$/.test(s.text ?? '')) text = `${s.kind === 'execGo' ? 'Go' : 'Off'} Executor ${s.text}`; else errors.push(`${at}: informe o executor, por exemplo 1.5.`); }
+    else if (s.kind === 'macro') { if (/^\d+$/.test(s.text ?? '')) text = `Macro 1.${s.text}`; else errors.push(`${at}: informe o número da macro.`); }
+    else if (s.kind === 'if') { if (/^\$\w+\s*(==|<|>)\s*[\w."]+$/.test(s.text ?? '')) { cond = `[${s.text}] `; return; } errors.push(`${at}: use o formato $variavel==valor.`); }
+    else if (s.kind === 'comment') return;
+    else { const v = validateCommand(s.text ?? ''); if (v.error) errors.push(`${at}: ${v.error}`); text = (s.text ?? '').trim(); }
+    if (text) { lines.push({ text: cond + text }); cond = ''; }
+  });
+  if (cond) errors.push('Há uma condição sem ação depois dela.');
+  if (!m.steps.length) errors.push('A macro não tem passos.');
+  return { lines, errors, needs: [...needs] };
+}
+
+const VERBS = 'Assign At Attribute Block Blackout Blind BlindEdit Call Channel Clear ClearActive ClearAll ClearSelection Copy Cue DefGoBack DefGoForward DefGoPause Effect Executor Export Feature Fix Fixture Flash Freeze FullHighlight Go GoBack Goto Group Highlight Info Invert Kill Label Learn List Load LoadNext LoadPrev Lock Login Macro MAtricks Move Next Off On Page Park Pause Plugin Preset PresetType Previous Rate Release SelFix Select Sequence SetUserVar SetVar Solo SpecialMaster Speed Stomp Store StoreLook Swop Temp Timecode Toggle Top Unblock Unpark Update Version View World'.toLowerCase().split(' ');
+const DANGER = 'Delete Remove NewShow LoadShow DeleteShow SaveShow Shutdown Reboot Restart Import PSR ChangeDest CD EditSetup Logout Telnet Lua'.toLowerCase().split(' ');
+/** Checagem de sintaxe básica. critical = exige confirmação explícita do operador. */
+export function validateCommand(cmd: string): { error?: string; critical: boolean } {
+  const t = cmd.trim(); if (!t) return { error: 'comando vazio.', critical: false };
+  if (/[\r\n]/.test(t)) return { error: 'use uma linha por comando.', critical: false };
+  if ((t.match(/"/g)?.length ?? 0) % 2) return { error: 'falta fechar as aspas.', critical: false };
+  let critical = false;
+  for (const part of splitCommands(t)) {
+    const w = part.replace(/^\[[^\]]*\]\s*/, '').match(/^[A-Za-z]+/)?.[0]?.toLowerCase();
+    if (!w) return { error: `"${part}" precisa começar por uma palavra-chave.`, critical };
+    if (DANGER.includes(w)) critical = true; else if (!VERBS.includes(w)) return { error: `palavra-chave desconhecida: "${w}".`, critical };
+    if (/\/(o|overwrite|remove)\b/i.test(part)) critical = true;
+  }
+  return { critical };
+}
+export const splitCommands = (t: string) => (t.match(/(?:[^;"]|"[^"]*")+/g) ?? []).map(s => s.trim()).filter(Boolean);
+export const isQuery = (cmd: string) => splitCommands(cmd).every(p => /^(List|Info|Version)\b/i.test(p));
+
+const ansi = /\x1b\[[0-9;?]*[A-Za-z]/g;
+export const clean = (raw: string) => raw.replace(ansi, '').replace(/\r/g, '').split('\n').map(l => l.trimEnd()).join('\n').trim();
+export const PROMPT = /(^|\n)[^\n]{0,80}\][^\n]{0,4}>\s*$|(^|\n)[A-Z][\w/ .]{0,80}>\s*$/;
+export function parseError(raw: string): string | null { const t = clean(raw), m = t.match(/Error\s*(#\d+)?\s*:\s*(.*)/i); return m ? `${m[1] ? `${m[1]}: ` : ''}${m[2]}`.trim() : null; }
+/** Sem resposta conhecida, assume que existe: é o lado seguro para não sobrescrever. */
+export function objectExists(raw: string): boolean { return !(/NO OBJECTS FOUND|DOES NOT EXIST/i.test(clean(raw))); }
+export function parseList(raw: string): { no: string; name: string; line: string }[] {
+  return clean(raw).split('\n').flatMap(line => { const m = line.match(/^\s*(?:(?:Fixture|Channel|Group|Preset|Effect|Sequence|Sequ|Cue|Exec|Executor|Macro)\s+)?(\d+(?:\.\d+)*)\s+(\S.*)$/i); return m ? [{ no: m[1], name: m[2].split(/\s{2,}/)[0].replace(/^"|"$/g, ''), line: line.trim() }] : []; });
+}

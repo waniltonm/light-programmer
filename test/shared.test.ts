@@ -1,0 +1,86 @@
+import { test } from 'node:test'; import assert from 'node:assert/strict';
+import { demo } from './demo.ts';
+import { BUILTIN_PROFILES as P, capabilities, colorValues, toDmx, validatePatch, validateProfile } from '../src/shared/profiles.ts';
+import { aim, beamEnd, calibrate, NO_CAL } from '../src/shared/geometry.ts';
+import { FX, loopMs, sampleFx, isNative } from '../src/shared/fx.ts';
+import { duration, sampleMotion, simplify, smoothPoints } from '../src/shared/motion.ts';
+import { LayerStack } from '../src/shared/layers.ts';
+import { effectBlock, macroLines, motionBlock, parseError, PROMPT, releaseLines, validateCommand, valueLines } from '../src/shared/ma.ts';
+import { buildPackage, EVERYTHING } from '../src/shared/exporter.ts';
+import type { Fixture, FxKind, Motion } from '../src/shared/types.ts';
+const beam = P[0], ctx = () => ({ project: demo(), profiles: P });
+const near = (a: number, b: number, e = 1e-6) => assert.ok(Math.abs(a - b) < e, `${a} ≠ ${b}`);
+
+test('perfis embutidos são válidos e respeitam recursos reais', () => {
+  for (const p of P) assert.deepEqual(validateProfile(p), [], p.model);
+  assert.ok(capabilities(beam).has('colorwheel')); assert.ok(!capabilities(beam).has('cmy'));
+  assert.deepEqual(Object.keys(colorValues(beam, '#ff1a1a')!.values), ['COLOR1']); assert.equal(colorValues(P[4], '#ff0000'), null);
+  assert.deepEqual(toDmx(beam.channels.find(c => c.attr === 'PAN')!, 270), { coarse: 255, fine: 255 });
+});
+test('patch detecta IDs e endereços repetidos', () => {
+  const f = demo().fixtures; assert.deepEqual(validatePatch(f, P), []);
+  assert.equal(validatePatch([f[0], { ...f[1], fid: f[0].fid, address: 5 }], P).length, 2);
+});
+test('mira: o facho calculado chega ao alvo em qualquer montagem', () => {
+  for (const mount of ['hang', 'floor'] as const) for (const yaw of [0, 45, -120, 180]) for (const [x, y, z] of [[0, 0, 0], [3, 7, 0], [-4, 2, 0], [1, 5.9, 0]]) {
+    const f: Fixture = { id: 'a', fid: 1, name: 'a', profileId: beam.id, universe: 1, address: 1, pos: { x: 1, y: 6, z: mount === 'hang' ? 6 : 0.3 }, yaw, mount };
+    const t = mount === 'hang' ? { x, y, z } : { x, y, z: 4 }, a = aim(f, beam, t)!; assert.ok(a);
+    const e = beamEnd(f, a.pan, a.tilt), L = Math.hypot(e.x - f.pos.x, e.y - f.pos.y, e.z - f.pos.z), d = Math.hypot(t.x - f.pos.x, t.y - f.pos.y, t.z - f.pos.z);
+    for (const k of ['x', 'y', 'z'] as const) near(f.pos[k] + ((e[k] - f.pos[k]) * d) / L, t[k], 1e-6);
+  }
+});
+test('mira contínua não dá salto de 360° ao cruzar atrás do aparelho', () => {
+  const f: Fixture = { id: 'a', fid: 1, name: 'a', profileId: beam.id, universe: 1, address: 1, pos: { x: 0, y: 4, z: 6 }, yaw: 0, mount: 'hang' }; let prev = aim(f, beam, { x: 2, y: 7, z: 0 })!;
+  for (let x = 2; x >= -2; x -= 0.1) { const a = aim(f, beam, { x, y: 7, z: 0 }, prev)!; assert.ok(Math.abs(a.pan - prev.pan) < 10); prev = a; }
+});
+test('calibração recupera inversão e deslocamento', () => {
+  const cal = { ...NO_CAL, panOffset: 12, tiltOffset: -3, panInvert: true }, f: Fixture = { id: 'a', fid: 1, name: 'a', profileId: beam.id, universe: 1, address: 1, pos: { x: 1, y: 5, z: 6 }, yaw: 0, mount: 'hang' };
+  const pts = [{ x: 0, y: 0, z: 0 }, { x: 4, y: 2, z: 0 }, { x: -4, y: 3, z: 0 }].map(t => ({ ...t, ...aim({ ...f, cal }, beam, t)! })), r = calibrate(f, pts);
+  assert.ok(r.error! < 0.01, String(r.error)); const t = { x: 2, y: 1, z: 0 }, a = aim({ ...f, cal: r }, beam, t)!, e = beamEnd({ ...f, cal }, a.pan, a.tilt); near(e.x, 2, 0.02); near(e.y, 1, 0.02);
+});
+test('efeitos: 14 tipos, dentro dos limites, contínuos e sem salto na repetição', () => {
+  assert.equal(Object.keys(FX).length, 14);
+  for (const kind of Object.keys(FX) as FxKind[]) for (const distribution of ['sync', 'offset', 'sequence', 'symmetric', 'inverted'] as const) {
+    const e = { ...demo().effects[0], kind, distribution }, L = loopMs(e);
+    for (let i = 0; i < 6; i++) {
+      for (let t = 0; t < L; t += L / 97) { const v = sampleFx(e, beam, i, 6, t); if (v.PAN !== undefined) assert.ok(Math.abs(v.PAN) <= 270 && Math.abs(v.TILT) <= 135); }
+      const a = sampleFx(e, beam, i, 6, 1), b = sampleFx(e, beam, i, 6, L + 1); for (const k in a) near(a[k], b[k], 0.01);
+      if (FX[kind].group === 'Movimento') for (let t = 0; t < L; t += 5) { const u = sampleFx(e, beam, i, 6, t), w = sampleFx(e, beam, i, 6, t + 5); assert.ok(Math.abs(u.PAN - w.PAN) + Math.abs(u.TILT - w.TILT) < 4, `${kind}/${distribution} saltou`); }
+    }
+  }
+});
+test('trajetória: suavização, simplificação e reprodução', () => {
+  const points = Array.from({ length: 101 }, (_, i) => ({ t: 500 + i * 20, x: i / 10, y: 0, v: { DIM: i } })), s = simplify(points, 0.01); assert.equal(s.length, 2);
+  assert.deepEqual(smoothPoints(points, 1)[0], points[0]);
+  const m: Motion = { id: 'm', maId: 5, name: 'x', space: 'pantilt', fixtureIds: [], points: s, speed: 2, smooth: 0, interp: 'linear', loop: false, reverse: false, attrs: ['PAN', 'TILT', 'DIM'], targetHeight: 1.6, stepMs: 100 };
+  assert.equal(duration(m), 2000); near(sampleMotion(m, 500)!.p.x, 5); near(sampleMotion(m, 500)!.p.v.DIM, 50); near(sampleMotion({ ...m, reverse: true }, 0)!.p.x, 10);
+  assert.ok(sampleMotion(m, 1000)!.done); assert.ok(!sampleMotion({ ...m, loop: true }, 5000)!.done);
+  const p = demo(), b = motionBlock({ project: p, profiles: P }, { ...m, fixtureIds: [p.fixtures[0].id], attrs: ['PAN', 'TILT'] }); assert.ok(b.lines.length); assert.ok(!b.lines.some(l => l.includes('"DIM"')));
+});
+test('camadas: tracking só controla Pan/Tilt e a liberação volta à base', () => {
+  const s = new LayerStack(); s.set('prog', 'Programador', 1, 'a', { PAN: 1, DIM: 50 }); s.set('trk', 'Tracking', 5, 'a', { PAN: 9, TILT: 9 });
+  assert.deepEqual(s.resolve('a'), { PAN: 9, DIM: 50, TILT: 9 }); assert.deepEqual(s.conflicts(), [{ fixtureId: 'a', attr: 'PAN', winner: 'Tracking', loser: 'Programador' }]);
+  assert.deepEqual(s.release('trk'), { a: ['TILT'] }); assert.deepEqual(s.resolve('a'), { PAN: 1, DIM: 50 });
+});
+test('comandos: agrupamento, liberação e validação', () => {
+  assert.deepEqual(valueLines([{ fid: 2, values: { DIM: 50 } }, { fid: 1, values: { DIM: 50 } }]), ['Fixture 1 + 2 Attribute "DIM" At 50']);
+  assert.deepEqual(releaseLines([{ fid: 1, attrs: ['PAN', 'TILT'] }]), ['ClearSelection', 'SelFix Fixture 1', 'Off Attribute "PAN"', 'Off Attribute "TILT"', 'ClearSelection']);
+  assert.ok(validateCommand('Delete Group 1').critical); assert.ok(validateCommand('Go Executor 1; Delete Cue 1').critical); assert.ok(validateCommand('Xyz 1').error); assert.ok(validateCommand('Label Group 1 "x').error); assert.equal(validateCommand('Label Group 1 "a;b"').error, undefined);
+  assert.equal(parseError('\x1b[31mError #14: OBJECT DOES NOT EXIST\x1b[0m\r\n[Channel]>'), '#14: OBJECT DOES NOT EXIST'); assert.ok(PROMPT.test('Executing : x\n[Channel]>')); assert.ok(PROMPT.test('ok\nMacros/Global 1>'));
+});
+test('efeito nativo usa linhas por atributo; os demais viram cues', () => {
+  const c = ctx(), b = effectBlock(c, c.project.effects[0]); assert.ok(isNative(c.project.effects[0])); assert.equal(b.ref, 'Effect 1.101');
+  assert.ok(b.lines.includes('Assign Form 8 Effect 1.101.1') && b.lines.includes('Assign Form 9 Effect 1.101.2'));
+  const d = effectBlock(c, c.project.effects[1]); assert.equal(d.ref, 'Sequence 120'); assert.equal(d.lines.filter(l => /^Store Cue/.test(l)).length, 6);
+});
+test('pacote do projeto de exemplo é íntegro', () => {
+  const k = buildPackage(ctx(), EVERYTHING, '2026-01-01T00:00:00.000Z', '1.0.0'); assert.deepEqual(k.issues, []); assert.ok(k.ok);
+  for (const b of k.blocks) for (const l of b.lines) assert.equal(validateCommand(l).error, undefined, l);
+  const m = JSON.parse(k.files['Manifest.json']); assert.equal(m.validatedOnConsole, false); assert.equal(m.files.length, Object.keys(k.files).length);
+});
+test('pacote acusa número repetido, dependência ausente e nomes perigosos', () => {
+  const c = ctx(); c.project.scenes[0].maId = 120; c.project.groups[0].name = 'A "x"; Delete Group 1 <&>'; const k = buildPackage(c, EVERYTHING, '2026-01-01T00:00:00Z', '1'); assert.ok(!k.ok); assert.ok(k.issues.some(i => /Sequence 120 também/.test(i.text)));
+  const lua = Object.entries(k.files).find(([f]) => f.endsWith('.lua'))![1]; assert.ok(!lua.includes('"; Delete'));
+  assert.ok(buildPackage(ctx(), { ...EVERYTHING, groups: false }, '2026-01-01T00:00:00Z', '1').issues.some(i => /Depende de Group 101/.test(i.text)));
+  const mm = macroLines(ctx(), { id: 'x', maId: 1, name: 'x', steps: [{ id: '1', kind: 'if', text: '$a==1' }] }); assert.equal(mm.errors.length, 1);
+});

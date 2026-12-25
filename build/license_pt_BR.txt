@@ -1,0 +1,19 @@
+﻿TERMOS DE USO DO LIGHT PROGRAMMER
+
+1. O que é
+O Light Programmer ajuda a criar programação de iluminação para grandMA2. Ele não substitui a mesa nem o operador.
+
+2. Uso seguro
+Aparelhos de iluminação se movem e emitem luz intensa. Antes de usar o modo Real com público ou equipe no palco, teste em um show de laboratório, faça backup do show e mantenha um operador na mesa.
+
+3. Compatibilidade
+Os comandos seguem o manual da grandMA2 3.9. Esta versão ainda não foi validada em mesa real. Confira cada objeto importado antes de usar em apresentação.
+
+4. Seus dados
+Projetos, perfis e cópias de segurança ficam neste computador. O programa não usa internet e não envia dados. Ele só se conecta ao endereço de mesa que você informar. A senha da mesa não é guardada.
+
+5. Garantia
+O programa é fornecido no estado em que se encontra, sem garantia de funcionamento ininterrupto ou de adequação a um uso específico, nos limites da lei.
+
+6. Marcas
+grandMA2 é marca da MA Lighting. Este programa é independente e não tem vínculo com a empresa.

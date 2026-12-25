@@ -1,0 +1,38 @@
+import { test } from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+import { MaLink } from '../src/main/telnet.ts'; import { startTrainer } from '../src/main/trainer.ts'; import { Store } from '../src/main/db.ts';
+import { collect, EVERYTHING } from '../src/shared/exporter.ts'; import { BUILTIN_PROFILES } from '../src/shared/profiles.ts'; import { demo } from './demo.ts';
+const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
+const up = async (mode: 'sim' | 'test' | 'real', o = {}) => { const t = await startTrainer(0, { password: 'ok' }), l = new MaLink({ timeout: 700, retryBase: 60, ...o }); await l.connect('127.0.0.1', t.port, 'u', 'ok'); l.setMode(mode); return { t, l, end: () => { l.disconnect(); t.close(); } }; };
+
+test('login conferido, senha errada recusada, senha fora do registro', async () => {
+  const { t, l, end } = await up('real'); assert.equal(l.info.state, 'online'); assert.ok(l.info.loginVerified);
+  const logs: string[] = []; l.on('log', r => logs.push(JSON.stringify(r))); const i = await l.connect('127.0.0.1', t.port, 'u', 'segredo'); assert.equal(i.state, 'offline'); assert.match(i.message!, /recusou o login/); assert.ok(!logs.join().includes('segredo')); end();
+});
+test('porta fechada gera orientação', async () => { const i = await new MaLink().connect('127.0.0.1', 1, 'u', ''); assert.equal(i.state, 'offline'); assert.match(i.message!, /Telnet/); });
+test('modos: simulação não envia, teste só consulta, real pede confirmação crítica', async () => {
+  const { t, l, end } = await up('sim'); const n = t.log.length; assert.equal((await l.send(['Go Executor 1']))[0].status, 'simulated'); assert.equal(t.log.length, n);
+  l.setMode('test'); assert.equal((await l.send(['Go Executor 1']))[0].status, 'blocked'); assert.equal((await l.send(['List Group']))[0].status, 'ok');
+  l.setMode('real'); assert.equal((await l.send(['Delete Group 1']))[0].status, 'blocked'); assert.equal((await l.send(['Go Executor 1']))[0].status, 'ok'); end();
+});
+test('erro da mesa interrompe a sequência', async () => { const { l, end } = await up('real'); const r = await l.send(['Label Group 999 "x"', 'Go Executor 1']); assert.equal(r.length, 1); assert.equal(r[0].status, 'error'); assert.match(r[0].error!, /#14/); end(); });
+test('todos os objetos do exemplo são criados e conferidos; repetir não sobrescreve', async () => {
+  const { t, l, end } = await up('real'); const bs = collect({ project: demo(), profiles: BUILTIN_PROFILES }, EVERYTHING);
+  for (const b of bs.filter(b => b.type !== 'Efeito em cues')) { const r = await l.create(b); assert.equal(r.status, 'created', `${b.ref}: ${r.detail}`); }
+  assert.equal(t.objects.get('Group 101'), 'Beams'); assert.equal((await l.create(bs[0])).status, 'exists'); assert.equal((await l.create(bs[0], true)).status, 'created'); assert.equal((await l.create(bs.at(-1)!, true)).status, 'failed'); end();
+});
+test('sem resposta não vira sucesso', async () => { const { t, l, end } = await up('real', { timeout: 150 }); t.mute = true; assert.equal((await l.send(['Go Executor 1']))[0].status, 'unverified'); end(); });
+test('queda: reconecta e não reenvia o comando em andamento', async () => {
+  const { t, l, end } = await up('real'); t.mute = true; const p = l.send(['Go Executor 7']); await wait(20); t.dropAll(); t.mute = false; assert.equal((await p)[0].status, 'unverified');
+  for (let i = 0; i < 40 && (l.info.state as string) !== 'online'; i++) await wait(50); assert.equal(l.info.state, 'online'); assert.equal(t.log.filter(x => x === 'Go Executor 7').length, 0); assert.equal((await l.send(['List Group']))[0].status, 'ok'); end();
+});
+test('fluxo contínuo junta valores e a parada descarta o resto', async () => {
+  const { t, l, end } = await up('real'); for (let i = 0; i < 200; i++) { l.stream([`Fixture 1 Attribute "PAN" At ${i}`]); await wait(1); } await wait(120);
+  const s = t.log.filter(x => /At \d+$/.test(x)); assert.ok(s.length < 60, String(s.length)); assert.match(s.at(-1)!, /At 199$/);
+  l.stream(['Fixture 1 Attribute "PAN" At 5', 'Fixture 2 Attribute "PAN" At 5']); const r = await l.panic(['ClearSelection', 'SelFix Fixture 1', 'Off Attribute "PAN"']); assert.ok(r.every(x => x.status === 'ok')); assert.equal(t.log.at(-1), 'Off Attribute "PAN"'); end();
+});
+test('banco: salva, histórico, restaura, backup e importação', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lp-')), s = new Store(path.join(dir, 'a.db')), p = demo(); s.save(p); assert.deepEqual(s.load(p.id)!.scenes, p.scenes); const n = s.history(p.id).length; s.save(p); assert.equal(s.history(p.id).length, n);
+  const g = p.groups[0]; p.groups[0] = { ...g, name: 'Novo' }; s.save(p); p.groups.shift(); s.save(p); const h = s.history(p.id); assert.equal(h[0].action, 'excluiu'); assert.equal((s.historyData(h[0].id)!.object as typeof g).name, 'Novo'); assert.equal((s.historyData(h[1].id)!.object as typeof g).name, 'Beams');
+  const id = s.importProject(s.exportProject(p.id)); assert.notEqual(id, p.id); assert.equal(s.load(id)!.fixtures.length, 14); assert.throws(() => s.importProject('{}'));
+  const b = s.backup(path.join(dir, 'b')), r = new Store(b); assert.equal(r.projects().length, 2); r.close(); s.close(); fs.rmSync(dir, { recursive: true });
+});

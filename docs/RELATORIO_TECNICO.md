@@ -1,0 +1,72 @@
+# Relatório técnico: viabilidade e arquitetura
+
+Versão 1.0.0, dezembro de 2026.
+
+## Conclusão
+
+A integração é viável por dois caminhos independentes: **Telnet** (online) e **plugin Lua com macros XML** (offline). Os dois usam os mesmos comandos, gerados em `src/shared/ma.ts`. Nada foi validado em uma grandMA2 real ou onPC: não havia uma disponível. Esse é o principal risco em aberto.
+
+## Repositórios analisados
+
+Nenhum código foi copiado. Os projetos serviram para confirmar formatos e comandos.
+
+| Projeto | Licença | O que foi confirmado |
+|---|---|---|
+| chienchuanw/gma2-mcp | Apache 2.0 | Login, erro no formato `Error #NN: MOTIVO`, códigos ANSI nas respostas |
+| zokuse/grandma2-hub | MIT | Exportação de macros em XML |
+| Camel031/BuildShowfileMagic | MIT | XML de plugin (3.9.61), `getobj.handle`, Pan e Tilt em graus, `Fixture X Attribute "Pan" At Y` |
+| mrcoopaloop11/gma2_maker | MIT | XML de macros exportado pela 3.9.60 |
+| FlorianANAYA/GrandMA2-help | Não informada | Criação de efeitos linha a linha por comando |
+| yoep/gma2-plugins | Não informada | Números do Form Pool e XML de efeito |
+| luckydonald/GMA2ColorPicker | Não informada | Uso da API Lua |
+| onlydeepsleeping/grandMA2-Plugins-Macros-public | Não informada | Macro de espelhamento |
+
+Sem licença informada, o código não pode ser reaproveitado. Fonte principal: manual oficial 3.9.
+
+## Decisões
+
+1. **Plugin Lua em vez de um XML por tipo de objeto.** O XML de presets, sequences e grupos depende de índices internos do show. O plugin cria os objetos com comandos, confere antes se os números estão livres e depois se cada objeto existe.
+2. **Uma fila Telnet com resposta por comando.** Sem resposta, o resultado é "sem confirmação", nunca sucesso. Um comando interrompido por queda de rede não é reenviado.
+3. **Efeito nativo só quando é fiel.** Círculo, Oito, Varredura, Diagonal e Onda viram efeitos. Os demais viram sequence com passos no tempo certo.
+4. **Tracking por camadas.** O programa envia apenas os atributos que controla. A liberação usa `Off Attribute` nos aparelhos afetados.
+5. **Tracking com geometria real.** A mira usa posição, altura, giro, montagem, limites mecânicos e calibração por pontos medidos.
+6. **SQLite embutido no Electron.** Não há módulo nativo para compilar ou instalar.
+
+## Módulos
+
+| Pasta | Responsabilidade |
+|---|---|
+| `src/shared` | Motores sem interface: perfis, geometria, efeitos, trajetórias, camadas, comandos e pacote |
+| `src/main` | Janela, banco, Telnet e mesa de treino |
+| `src/renderer` | Interface e motor em tempo real |
+| `test` | Testes dos motores, da comunicação e da interface |
+
+Trocar o transporte ou o exportador não exige mudar as telas: elas usam apenas o contrato `src/main/api.ts`.
+
+## Critérios de aceitação
+
+| Critério | Situação |
+|---|---|
+| 1 a 4. Fixture, grupos, presets, efeitos | Pronto e testado no programa |
+| 5, 24. Exportar e validar | Pronto. Plugin executado em interpretador Lua com API imitada |
+| 6, 7, 13. Importar, executar, efeito nativo | **Falta validar em onPC** |
+| 8 a 10, 14. Telnet, seleção, Pan/Tilt, gravar preset | Testado só com a mesa de treino. **Falta validar em onPC** |
+| 11, 12. Gravar e reproduzir trajetória | Pronto e testado |
+| 15 a 17. Macro, cue, sequence | Geração testada. **Falta validar em onPC** |
+| 18 a 21. Controle parcial, tracking, liberação, conflitos | Pronto. Efeito na mesa **falta validar** |
+| 22, 23. Reconexão e backup | Pronto e testado |
+| 25. Show de laboratório | **Pendente** |
+
+## O que validar primeiro no onPC
+
+1. Texto exato da resposta de login e do prompt por Telnet.
+2. Resposta de `List Group 999` quando o objeto não existe. A proteção contra sobrescrita depende dela.
+3. `Off Attribute "PAN"` com seleção ativa: precisa liberar só Pan.
+4. Formas 8 (seno) e 9 (cosseno) no Form Pool do show.
+5. `/trig="time"` e `/trigtime` em cues.
+6. `Go Sequence N` em cues que disparam efeitos gravados.
+7. Nomes de atributos do perfil real, com `List Attribute`.
+
+## Fora desta versão
+
+Timecode, MIDI, MSC, Art-Net, OSC, Ableton, REAPER, Myelin Director, tracking por câmera ou sensor, criação de patch e layouts na mesa.
