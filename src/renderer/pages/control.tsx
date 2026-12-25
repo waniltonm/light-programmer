@@ -4,7 +4,7 @@ import { channelOf, colorValues } from '../../shared/profiles.ts';
 import { isNative } from '../../shared/fx.ts';
 import type { PresetCategory, Vec3 } from '../../shared/types.ts';
 import { api, attempt, byIds, get, profileOf, set, setSetting, toast, useP, useS } from '../store.ts';
-import { flash, isTracking, progValues, release, setProg, takeDesk, trackPos, useEngine, valuesOf, zero } from '../engine.ts';
+import { flash, isTracking, live, progValues, release, setProg, takeDesk, trackPos, useEngine, valuesOf, zero } from '../engine.ts';
 import { Btn, Colors, Num, Panel, Seg } from '../ui.tsx';
 import { lightColor, Stage } from '../stage.tsx';
 import { type Options, SpaceView } from '../space/view.ts';
@@ -13,7 +13,7 @@ import { moveTarget, TargetPanels } from './operate.tsx';
 import { pick } from './prepare.tsx';
 
 type Tab = 'prog' | 'presets' | 'cenas' | 'alvo';
-const aimLights = (ids: string[], p: Vec3) => setProg(ids, f => { const pr = profileOf(f), w = { ...valuesOf(f.id), ...progValues(f.id) }, a = pr && aim(f, pr, p, w.PAN === undefined ? undefined : { pan: w.PAN, tilt: w.TILT }); return a && { PAN: a.pan, TILT: a.tilt }; });
+const aimLights = (ids: string[], p: Vec3) => setProg(ids, f => { const pr = profileOf(f), w = get().desk ? valuesOf(f.id) : { ...valuesOf(f.id), ...progValues(f.id) }, a = pr && aim(f, pr, p, w.PAN === undefined ? undefined : { pan: w.PAN, tilt: w.TILT }); return a && { PAN: a.pan, TILT: a.tilt }; });
 const LIVE: Options = { snap: 0, ambient: 26, beams: false, ids: true };
 interface Mark { pos: Vec3; color: string; name: string; on: boolean; ghost?: Vec3 }
 
@@ -55,7 +55,7 @@ const PAGES: { id: string; label: string; attrs: [string, string][] }[] = [
 ];
 /** Encoder relativo: soma a mesma mudança a cada aparelho e mantém as diferenças entre eles. */
 function Encoder({ attr, label, ids }: { attr: string; label: string; ids: string[] }) {
-  const f = byIds(ids).find(x => channelOf(profileOf(x), attr)), c = f && channelOf(profileOf(f), attr), at = useRef<number | null>(null), cur = (id: string, def: number) => progValues(id)[attr] ?? valuesOf(id)[attr] ?? def, v = f && c ? cur(f.id, c.def) : undefined, held = !!f && progValues(f.id)[attr] !== undefined;
+  const f = byIds(ids).find(x => channelOf(profileOf(x), attr)), c = f && channelOf(profileOf(f), attr), at = useRef<number | null>(null), cur = (id: string, def: number) => (get().desk && attr !== 'DIM' ? undefined : progValues(id)[attr]) ?? valuesOf(id)[attr] ?? def, v = f && c ? cur(f.id, c.def) : undefined, held = !!f && progValues(f.id)[attr] !== undefined;
   const lo = c ? Math.min(c.from, c.to) : 0, hi = c ? Math.max(c.from, c.to) : 100, k = v === undefined ? 0 : (v - lo) / (hi - lo || 1), turn = (d: number) => { if (c) setProg(ids, x => { const q = channelOf(profileOf(x), attr); return q && { [attr]: cur(x.id, q.def) + d }; }); }, step = (hi - lo) / 200, unit = attr === 'PAN' || attr === 'TILT' ? '°' : '%', a = (k * 270 - 135) * (Math.PI / 180);
   return <div className={`enc ${held ? 'on' : ''}`} role="slider" tabIndex={c ? 0 : -1} aria-label={label} aria-valuemin={lo} aria-valuemax={hi} aria-valuenow={v ?? lo} aria-disabled={!c || undefined} data-tip={c ? `${label}: arraste para cima ou para baixo, ou use a roda. Com Shift, ajuste fino.` : `${label}: selecione aparelhos com este atributo.`}
     onPointerDown={e => { if (!c) return; e.currentTarget.setPointerCapture(e.pointerId); at.current = e.clientY; }} onPointerMove={e => { if (at.current === null) return; const d = at.current - e.clientY; if (!d) return; at.current = e.clientY; turn(d * step * (e.shiftKey ? 0.1 : 1)); }} onPointerUp={() => { at.current = null; }} onPointerCancel={() => { at.current = null; }}
@@ -84,11 +84,12 @@ function Wing() {
 }
 
 export function Control() {
-  useEngine(); const p = useP(), sel = useS(s => s.sel), ctl = useS(s => s.settings.ctl), [tab, setTab] = useState<Tab>('prog'), [tid, setTid] = useState(p.targets[0]?.id ?? ''), [high, setHigh] = useState(0), top = p.stage.height, wing = ctl.layout === 'mesa', t = p.targets.find(x => x.id === tid), following = !wing && tab === 'alvo' && !!t, save = (v: Partial<typeof ctl>) => setSetting('ctl', { ...ctl, ...v });
+  useEngine(); const p = useP(), sel = useS(s => s.sel), ctl = useS(s => s.settings.ctl), [tab, setTab] = useState<Tab>('prog'), [tid, setTid] = useState(p.targets[0]?.id ?? ''), [high, setHigh] = useState(0), top = p.stage.height, wing = ctl.layout === 'mesa', t = p.targets.find(x => x.id === tid), held = useS(s => s.desk && s.out) ? live.layers.get('prog')?.values.size ?? 0 : 0, following = !wing && tab === 'alvo' && !!t, save = (v: Partial<typeof ctl>) => setSetting('ctl', { ...ctl, ...v });
   const onAim = (q: { x: number; y: number; z?: number }) => { if (following) moveTarget(t, { pos: { ...t.pos, x: q.x, y: q.y } }); else aimLights(sel, { x: q.x, y: q.y, z: q.z ?? high }); };
   const marks: Mark[] = p.targets.filter(x => following || isTracking(x.id)).map(x => ({ pos: x.pos, color: x.color, name: x.name, on: isTracking(x.id), ghost: x.id === tid || isTracking(x.id) ? trackPos(x.id) : undefined }));
   const view = <div className="col main"><div className="bar tools"><Seg label="Vista do palco" value={ctl.viz} set={viz => save({ viz })} opts={[['2d', '2D', 'Palco visto de cima.'], ['3d', '3D', 'Palco e ambiente em 3D.']]} />{ctl.viz === '2d' && !following && <><Seg label="Mirar em" value={String(high)} set={v => setHigh(+v)} opts={[['0', 'Chão', 'O ponto tocado no palco fica no piso.'], ['1.6', 'Rosto', 'O ponto tocado fica a 1,6 m, na altura do rosto.'], [String(top), 'Teto', `O ponto tocado fica a ${top} m, na altura da estrutura.`]]} /><Num label="Altura" unit="m" tip="Altura do ponto tocado no palco. Use para mirar em uma parede ou em um cenário." min={0} max={60} step={0.1} value={high} set={setHigh} /></>}<i className="gap" />
       {!wing && <Seg label="Posição dos controles" value={ctl.dock} set={dock => save({ dock })} opts={[['side', 'Lateral', 'Põe os controles ao lado do palco.'], ['bottom', 'Embaixo', 'Põe os controles embaixo do palco.']]} />}<Seg label="Layout dos controles" value={ctl.layout} set={layout => save({ layout })} opts={[['padrao', 'Padrão', 'Controles em painéis, com abas.'], ['mesa', 'Mesa', 'Encoders, faders e teclas, no estilo de um console com wing.']]} /></div>
+    {held > 0 && <div className="banner held" role="status"><span>{held === 1 ? '1 aparelho segue' : `${held} aparelhos seguem`} os valores deste programa, e não a cena da mesa.</span><Btn icon="undo" tip="Limpa o programador daqui e devolve os aparelhos à cena da mesa." onClick={() => void release('prog')}>Devolver à mesa</Btn></div>}
     {ctl.viz === '3d' ? <Live3D onAim={onAim} free={following} marks={marks} /> : <Stage tip={following ? 'Arraste no palco para mover o alvo.' : 'Toque em um aparelho para selecionar. Arraste no palco para mirar a seleção.'} onPick={following ? undefined : pick} onAim={onAim} targets={marks} />}</div>;
   if (wing) return <div className="console"><div className="split">{view}<div className="col side pools"><Panel title="Grupos"><Groups /></Panel><PresetPanels /></div></div><Wing /></div>;
   return <div className={`split dock-${ctl.dock}`}>{view}<div className="col side wide"><Seg label="Controles" value={tab} set={setTab} opts={[['prog', 'Ajustar', 'Grupos, posição, cor e intensidade.'], ['presets', 'Presets', 'Aplica looks gravados.'], ['cenas', 'Cenas', 'Dispara cenas e efeitos na mesa.'], ['alvo', 'Seguir alvo', 'Os aparelhos acompanham um ponto no palco.']]} /><div className="dock">{tab === 'prog' ? <ProgPanels /> : tab === 'presets' ? <><Panel title="Grupos"><Groups /></Panel><PresetPanels /></> : tab === 'cenas' ? <ScenePanels /> : <TargetPanels id={tid} setId={setTid} />}</div></div></div>;

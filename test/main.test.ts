@@ -52,3 +52,8 @@ test('ver a mesa: lê o DMX, acompanha mudanças, respeita o modo e avisa quando
   assert.match(l.mirror([-1])!, /inválidos/); l.mirror(null); await wait(50); const z = n; await wait(250); assert.equal(n, z); assert.equal(l.mirror([0]), null); await wait(200); t.dropAll(); await wait(200); assert.equal(ends.length, 2); end();
 });
 test('leitura agrupa blocos vizinhos e não aceita texto no comando', () => { assert.deepEqual(runs([5, 0, 1, 1, 2]), [[0, 2], [5, 5]]); assert.deepEqual(runs(Array.from({ length: 10 }, (_, i) => i)), [[0, 7], [8, 9]]); assert.equal((readCommand('A', 0, 2).match(/"/g) ?? []).length, 2); });
+test('duas conexões lendo a mesma mesa não se atrapalham', async () => {
+  const t = await startTrainer(), mk = async () => { const l = new MaLink(); await l.connect('127.0.0.1', t.port, 'a', ''); l.setMode('real'); return l; }, a = await mk(), b = await mk(); let na = 0, nb = 0; const ends: string[] = [];
+  a.on('dmx', () => na++); b.on('dmx', () => nb++); for (const l of [a, b]) l.on('mirrorend', w => ends.push(w)); a.mirror([0, 1, 2]); b.mirror([0, 1, 2]); const at = Date.now(); let bad = 0; for (let i = 0; i < 12; i++) for (const l of [a, b]) { const [r] = await l.send([l === a ? 'List Group' : 'List Preset']); if (r.status !== 'ok' || !r.reply.includes(l === a ? 'Beams' : 'Azul') || r.reply.includes(l === a ? 'Azul' : 'Beams')) bad++; }
+  const ms = (Date.now() - at) / 24; await wait(400); assert.equal(bad, 0); assert.ok(ms < 200, `${ms} ms por comando`); assert.ok(na > 3 && nb > 3, `${na} ${nb}`); assert.deepEqual(ends, []); a.disconnect(); b.disconnect(); t.close();
+});

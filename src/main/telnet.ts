@@ -8,6 +8,12 @@ interface Job { text: string; shown: string; quiet: number; timeout: number; str
 export interface LinkOptions { timeout?: number; retryBase?: number; maxRetries?: number; keepAlive?: number }
 const res = (command: string, status: CmdStatus, reply = '', error?: string): CmdResult => ({ command, status, reply, error, at: new Date().toISOString() });
 
+// A mesa repete para todas as conexões os comandos e as respostas de cada uma. Só quem pediu recebe o prompt no fim.
+const C = '(?:\\x1b\\[[0-9;]*m)*', NOISE = new RegExp(`${C}LP\\w+:\\d+:[0-9a-f]{256}#${C}[\\r\\n]*|Executing : ${C}LUA${C} "local g,f=gma\\.show\\.getdmx[^"]*"[\\r\\n]*`, 'g'), DONE = />\x1b\[K/g;
+/** Parte da resposta que é deste comando: do eco dele até o último prompt. */
+export function ownReply(raw: string, text: string): string {
+  const at = [...raw.matchAll(DONE)].at(-1), all = clean(at ? raw.slice(0, at.index! + 1) : raw), i = all.indexOf(`Executing : ${text.split(' ')[0]}`); return i > 0 ? all.slice(i) : all;
+}
 /** Junta valores seguidos em uma linha só, para o envio de sequences longas não levar minutos. */
 export const packValues = (lines: string[], max = 10): string[] => {
   const out: string[] = []; let n = 0;
@@ -35,15 +41,16 @@ export class MaLink extends EventEmitter {
   }
   /** Divide a conexão com os comandos, um de cada vez. Com duas conexões ao mesmo tempo, a mesa deixa comandos sem resposta. */
   private async watch(eye: { blocks: number[] }) {
-    let n = 0, misses = 0;
+    // A mesa repete as respostas para todas as conexões do usuário: o código precisa ser só desta.
+    const me = `LP${Math.random().toString(36).slice(2, 6)}z`; let n = 0, misses = 0;
     while (this.eye === eye) {
       const t = Date.now(), frame: DmxFrame = []; let whole = true;
       for (const [a, b] of runs(eye.blocks)) {
-        const tag = `LP${(n++).toString(36)}`, size = b - a + 1; const r = await this.push(readCommand(tag, a, b), 'Leitura da saída', 0, true, true, x => parseFrame(clean(x), tag).size === size);
+        const tag = `${me}${(n++).toString(36)}`, size = b - a + 1; const r = await this.push(readCommand(tag, a, b), 'Leitura da saída', 0, true, true, x => parseFrame(clean(x), tag).size === size);
         if (this.eye !== eye) return; const got = parseFrame(r.reply, tag); frame.push(...got); if (got.size < size) { whole = false; break; }
       }
       misses = whole ? 0 : misses + 1; if (frame.length) this.emit('dmx', frame); if (misses >= 5) { this.eye = null; this.emit('mirrorend', 'A mesa parou de responder à leitura.'); return; }
-      await new Promise(r => setTimeout(r, Math.max(20, 110 - (Date.now() - t))));
+      await new Promise(r => setTimeout(r, Math.max(20, 60 - (Date.now() - t))));
     }
   }
   setMode(mode: LinkMode) { if (mode === 'sim' && this.eye) { this.mirror(null); this.emit('mirrorend', ''); } if (mode !== 'real') this.frame.clear(); this.set({ mode }); }
@@ -105,14 +112,16 @@ export class MaLink extends EventEmitter {
       else if (c >= 251 && c <= 254) { const o = d[++i]; if (c === 251) reply.push(255, 254, o); if (c === 253) reply.push(255, 252, o); }
     }
     if (reply.length) this.sock?.write(Buffer.from(reply));
-    this.buf += Buffer.from(out).toString('utf8'); if (!this.cur) { this.buf = this.buf.slice(-4000); return; }
+    const old = this.buf; this.buf += Buffer.from(out).toString('utf8');
+    if (!this.cur?.full) { this.buf = this.buf.replace(NOISE, ''); if (this.buf === old) return; }
+    if (!this.cur) { this.buf = this.buf.slice(-4000); return; }
     clearTimeout(this.quietT); if (this.cur.full) { if (this.cur.full(this.buf)) this.finish(true); return; }
-    const ready = PROMPT.test(clean(this.buf));
+    DONE.lastIndex = 0; const ready = DONE.test(this.buf) || PROMPT.test(clean(this.buf));
     this.quietT = setTimeout(() => this.finish(true), ready ? this.cur.quiet : 600);
   }
   private finish(answered: boolean) {
     const j = this.cur; if (!j) return; clearTimeout(this.quietT); clearTimeout(this.limitT); this.cur = undefined;
-    const reply = clean(this.buf); this.buf = ''; const err = parseError(reply);
+    const reply = j.full ? clean(this.buf) : ownReply(this.buf, j.text); this.buf = ''; const err = parseError(reply);
     if (answered && reply) this.misses = 0; else if (!j.full) this.misses++;
     j.done(!answered || !reply ? res(j.shown, 'unverified', reply, 'A mesa não respondeu a tempo.') : err ? res(j.shown, 'error', reply, err) : res(j.shown, 'ok', reply));
     if (this.misses >= 3 && this.info.state === 'online') return this.lost();

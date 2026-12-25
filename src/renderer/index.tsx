@@ -64,9 +64,11 @@ async function boot() {
   const was = session && b.projects.some(x => x.id === session.project) ? session : undefined;
   if (settings.welcomed && b.projects[0]) await openProject(was?.project ?? b.projects[0].id, was && was.page in PAGES ? was.page : 'home');
   if (was && get().project?.id === was.project) { set({ sel: (was.sel ?? []).filter(id => get().project!.fixtures.some(f => f.id === id)) }); restore(was); }
-  api.on('state', link => { const was = get().link.state; set({ link }); if (was === 'online' && link.state !== 'online' && get().out) { set({ out: false }); toast('Conexão perdida. A Saída ao vivo foi desligada. Os últimos valores continuam no programmer da mesa.', 'bad'); } if (was === 'reconnecting' && link.state === 'online') toast('Conexão recuperada. Ligue a Saída ao vivo quando quiser.'); });
+  api.on('state', link => { const was = get().link.state; set({ link });
+    // Ao conectar, passa para Teste, que só consulta: assim o palco já mostra a mesa.
+    if (was === 'connecting' && link.state === 'online' && link.mode === 'sim') void attempt(() => api.setMode('test')); if (was === 'online' && link.state !== 'online' && get().out) { set({ out: false }); toast('Conexão perdida. A Saída ao vivo foi desligada. Os últimos valores continuam no programmer da mesa.', 'bad'); } if (was === 'reconnecting' && link.state === 'online') toast('Conexão recuperada. Ligue a Saída ao vivo quando quiser.'); });
   let q: typeof b.log = [], tm = 0; api.on('log', r => { q.unshift(r); tm ||= window.setTimeout(() => { set({ log: [...q, ...get().log].slice(0, 300) }); q = []; tm = 0; }, 120); });
-  api.on('dmx', onDmx); api.on('mirrorend', (why: string) => { if (!get().desk) return; void setDesk(false); if (why) toast(`${why} O palco voltou a mostrar só este programa.`, 'bad'); });
+  api.on('dmx', onDmx); api.on('mirrorend', (why: string) => { if (!get().desk) return; void setDesk(false, true); if (why) toast(`${why} O programa vai tentar ler de novo.`, 'bad'); });
   api.on('streamfail', e => { void setOut(false); toast(`Saída ao vivo desligada após 5 falhas: ${e}`, 'bad'); });
   api.on('flush', async (force: boolean) => { pending.stop?.(); if (!(await sealSession()) && !force) { set({ closing: 'failed' }); api.closing('failed'); return; } try { await releaseAll(); } finally { api.flushed(); } });
   api.on('askclose', () => { api.closing('asked'); if (!get().project) api.closing('ok'); else if (!get().closing) set({ closing: 'ask' }); }); api.on('savenow', () => { pending.stop?.(); void saveNow().then(keep); });

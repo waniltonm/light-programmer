@@ -20,6 +20,7 @@ export function startTrainer(port = 0, opt: { password?: string } = {}): Promise
     }
     if ((m = c.match(/^Label (.+?) "([^"]*)"$/i))) { const k = norm(m[1]); if (!objects.has(k)) return 'Error #14: OBJECT DOES NOT EXIST'; objects.set(k, m[2]); return ''; }
     if ((m = c.match(/^(?:SelFix )?(Fixture|Group) ([\d+ ]+)/i))) { for (const n of m[2].split('+')) if (!objects.has(`${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()} ${n.trim()}`)) return 'Error #14: OBJECT DOES NOT EXIST'; return ''; }
+    if ((m = c.match(/^Dmx (\d+)\.(\d+) At ([\d.]+)$/i))) { state.dmx[(+m[1] - 1) * 512 + +m[2] - 1] = Math.round(+m[3] * 2.55); return ''; }
     if (/^(Assign|Clear|Off|On|Go|Goto|At|Attribute|SelFix|Macro|Release|Blackout|Highlight|Set)/i.test(c)) return '';
     if ((m = c.match(/^LUA ".*for b=(\d+),(\d+) do.*feedback\('(\w+):'/i))) { const a = +m[1], t = m[3]; return Array.from({ length: +m[2] - a + 1 }, (_, i) => `${t}:${a + i}:${Buffer.from(state.dmx.slice((a + i) * 128, (a + i + 1) * 128)).toString('hex')}#`).join('\r\n'); }
     return 'Error #1: UNKNOWN COMMAND';
@@ -35,7 +36,7 @@ export function startTrainer(port = 0, opt: { password?: string } = {}): Promise
           const line = Buffer.from(b.slice(0, i), 'latin1').toString('utf8'); b = b.slice(i + 2); if (!line.trim()) { s.write('\r\n[Channel]>'); continue; }
           log.push(line); let out = '';
           for (const c of splitCommands(line)) { const r = logged || /^login/i.test(c) ? run(c) : 'Error #9: PLEASE LOGIN'; if (/^Logged in/.test(r)) logged = true; out += `\x1b[36mExecuting : ${c.replace(/^(Login "[^"]*") .*/i, '$1')}\x1b[0m\r\n${r ? r + '\r\n' : ''}`; }
-          s.write(`${out}[Channel]>\x1b[K`);
+          s.write(`${out}[Channel]>\x1b[K`); for (const o of socks) if (o !== s) o.write(out);
         }
       });
     });

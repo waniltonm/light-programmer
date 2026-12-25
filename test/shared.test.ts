@@ -117,3 +117,11 @@ test('patch, Grand Master e DMX lidos da mesa', async () => {
   const pan = { attr: 'PAN', name: 'Pan', coarse: 1, fine: 2, from: -265, to: 265, def: 0 }, cy = { attr: 'COLORRGB1', name: 'C', coarse: 3, from: 100, to: 0, def: 100 };
   const d = toDmx(pan, 53.4); assert.ok(Math.abs(fromDmx(pan, d.coarse, d.fine) - 53.4) < 0.01); assert.equal(fromDmx(cy, 0), 100); assert.equal(fromDmx(cy, 255), 0);
 });
+test('aparece quem mexeu por último em cada atributo', async () => {
+  const { Sync, HOLD } = await import('../src/shared/sync.ts'), s = new Sync(), mine = { PAN: 10, DIM: 50 }; s.reset([['a', mine]]); s.remote('a', { PAN: 1, TILT: 2, DIM: 3 }, 1000);
+  assert.deepEqual(s.pick('a', { PAN: 1, TILT: 2, DIM: 3 }, mine, 1001, false), { PAN: 1, TILT: 2, DIM: 3 }); // valor antigo daqui não cobre a mesa
+  s.local('a', { PAN: 20, DIM: 50 }, 2000); assert.equal(s.pick('a', { PAN: 1 }, { PAN: 20, DIM: 50 }, 9000, false).PAN, 20); // mexi aqui
+  s.remote('a', { PAN: 5, TILT: 2, DIM: 3 }, 3000); assert.equal(s.pick('a', { PAN: 5 }, { PAN: 20 }, 9000, false).PAN, 5); // mexeram lá
+  s.touch('a', ['PAN'], 4000); assert.equal(s.pick('a', { PAN: 5 }, { PAN: 20 }, 4000 + HOLD - 1, true).PAN, 20); assert.equal(s.pick('a', { PAN: 5 }, { PAN: 20 }, 4000 + HOLD, true).PAN, 5); // enviando, vale a saída da mesa
+  assert.equal(s.pick('a', {}, { ZOOM: 9 }, 99999, true).ZOOM, 9);
+});

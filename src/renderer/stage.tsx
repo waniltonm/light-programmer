@@ -7,9 +7,9 @@ import { valuesOf } from './engine.ts';
 import { get, profileOf, useP, useS } from './store.ts';
 const hex2 = (n: number) => Math.round(Math.min(100, Math.max(0, n)) * 2.55).toString(16).padStart(2, '0');
 export function lightColor(p: Profile | undefined, v: Values): string {
-  if (v.COLORRGB1 !== undefined || v.COLORRGB2 !== undefined || v.COLORRGB3 !== undefined) return `#${hex2(v.COLORRGB1 ?? 100)}${hex2(v.COLORRGB2 ?? 100)}${hex2(v.COLORRGB3 ?? 100)}`;
-  if (v.COLOR1 !== undefined) { const s = channelOf(p, 'COLOR1')?.slots; if (s?.length) return s.reduce((a, b) => (Math.abs(b.value - v.COLOR1) < Math.abs(a.value - v.COLOR1) ? b : a)).color ?? '#ffffff'; }
-  return '#ffffff';
+  const list = v.COLOR1 === undefined ? undefined : channelOf(p, 'COLOR1')?.slots, wheel = (list?.length ? list.reduce((a, b) => (Math.abs(b.value - v.COLOR1) < Math.abs(a.value - v.COLOR1) ? b : a)).color : undefined) ?? '#ffffff';
+  // A luz passa pela roda e pela mistura: uma cor filtra a outra.
+  return `#${['COLORRGB1', 'COLORRGB2', 'COLORRGB3'].map((a, i) => hex2(((v[a] ?? 100) * parseInt(wheel.slice(1 + i * 2, 3 + i * 2), 16)) / 255)).join('')}`;
 }
 /** Modelos em 3D dos aparelhos. Sem placa de vídeo, o palco volta a marcar cada um com um círculo. */
 let actors: Actors | null | undefined;

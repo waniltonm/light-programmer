@@ -1,6 +1,6 @@
 # Relatório técnico: viabilidade e arquitetura
 
-Versão 1.6.1, dezembro de 2026.
+Versão 1.6.2, dezembro de 2026.
 
 ## Conclusão
 
@@ -122,3 +122,11 @@ Timecode, MIDI, MSC, Art-Net, OSC, Ableton, REAPER, Myelin Director, tracking po
 - O instalador mostra a versão instalada e a nova. Com o programa aberto, ele pede o encerramento com `--encerrar`, que salva e libera os aparelhos. Versões até a 1.6.0 recebem o fechamento da janela. Encerrar à força só com confirmação.
 - Comparar montagem lê `List Fixture N.1` e compara a posição do Stage com a do projeto. A rotação é mostrada, mas não é convertida: o sentido da rotação zero no Stage não foi confirmado.
 - Ponto zero envia Pan 0 e Tilt 0.
+
+### Sincronismo com a mesa (1.6.2)
+
+- Em cada atributo aparece quem mexeu por último. Antes, qualquer valor guardado no programador cobria a saída da mesa. Com a Saída ao vivo ligada, vale o que sai da mesa.
+- A leitura liga sozinha ao conectar, em modo Teste, e volta depois de uma queda.
+- O onPC repete para todas as conexões os comandos e as respostas das outras, e só quem pediu recebe o prompt. O programa usa isso para separar a própria resposta. Isso corrige a conclusão anterior de que uma segunda conexão faz a mesa perder respostas.
+- Medido no onPC 3.9.63.11 com uma cena de cor rodando, valores presos no programador e dois programas lendo: 24 de 24 trocas de cor no 3D, atraso mediano de 0,14 s e máximo de 0,31 s, 11 leituras por segundo. Movimento feito na mesa foi testado na mesa virtual nesta versão.
+- A cor da roda agora filtra a mistura CMY. Para isso, o perfil precisa ter as cores da roda cadastradas; o do Giotto não tem.
