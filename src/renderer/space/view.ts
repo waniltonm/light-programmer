@@ -7,7 +7,7 @@ import { channelOf, shapeOf } from '../../shared/profiles.ts';
 // @ts-ignore: catálogo portado sem tipos
 import { CATALOG, cleanParams, defaults, geometryOf } from './catalog.ts';
 
-export type Tool = 'select' | 'move' | 'rotate' | 'pull' | 'block' | 'wall' | 'measure';
+export type Tool = 'select' | 'aim' | 'move' | 'rotate' | 'pull' | 'block' | 'wall' | 'measure';
 export type ViewName = '3d' | 'top' | 'front' | 'side';
 export interface Size { label: string; def: number; min?: number; max?: number; step?: number; unit?: string; options?: [number, string][] }
 export interface Item { hidden?: boolean; id: string; cat: string; name: string; tag?: string; color?: string; params: Record<string, Size>; surface?: boolean; light?: { y: number; angle: number; len: number; moving?: boolean; kind: string; color?: string; tilt?: number }; screen?: (p: Record<string, number>) => { w: number; h: number; y: number; z: number; flat?: boolean; dim?: number } | null; label?: { kind: string; text?: string; w?: number; h?: number; z?: number; bg?: string; fg?: string }; mounts?: (p: Record<string, number>) => [number[], number[]][] }
@@ -20,7 +20,7 @@ export const paramsOf = (type: string, p?: Record<string, number>): Record<strin
 /** O que a tela faz quando o usuário mexe na cena. begin guarda o ponto de desfazer. */
 export interface Host {
   begin(): void; move(m: Map<string, { pos: Vec3; yaw?: number }>): void; resize(id: string, params: Record<string, number>, pos: Vec3): void;
-  pick(id: string | null, add: boolean): void; create(type: string, pos: Vec3, yaw: number, params: Record<string, number>): void; hint(text: string): void;
+  pick(id: string | null, add: boolean): void; aim(p: Vec3): void; create(type: string, pos: Vec3, yaw: number, params: Record<string, number>): void; hint(text: string): void;
 }
 export interface Options { snap: number; ambient: number; beams: boolean; ids: boolean }
 /** Palco (x, fundo, altura) para three.js (x, altura, -fundo). */
@@ -117,7 +117,7 @@ export class SpaceView {
   private renderer: THREE.WebGLRenderer; private scene = new THREE.Scene(); private persp = new THREE.PerspectiveCamera(45, 1, 0.1, 400); private ortho = new THREE.OrthographicCamera(-10, 10, 10, -10, -200, 400); private cam: THREE.Camera = this.persp;
   private orbit: OrbitControls; private gizmo: TransformControls; private pivot = new THREE.Object3D(); private nodes = new Map<string, Node>(); private root = new THREE.Group(); private floor = new THREE.Group(); private hemi = new THREE.HemisphereLight(0xdfe8ff, 0x3a342c, 1); private sun = new THREE.DirectionalLight(0xffffff, 1); private spots: THREE.SpotLight[] = [];
   private raf = 0; private dirty = true; private ro: ResizeObserver; private sel: string[] = []; private tool: Tool = 'select'; private opt: Options = { snap: 0.1, ambient: 60, beams: true, ids: true }; private stageKey = ''; private draft: THREE.Group | null = null; private ray = new THREE.Raycaster(); private view: ViewName = '3d'; private project!: Project; private off: (() => void)[] = [];
-  private drag: { mode: 'object' | 'pull' | 'draw' | 'tap'; x: number; y: number; id?: string; add?: boolean; moved?: boolean; plane?: THREE.Plane; from?: THREE.Vector3; start?: Map<string, { pos: Vec3; yaw: number }>; rest?: boolean; axis?: THREE.Vector3; param?: string; sign?: number; value?: number; pos?: Vec3; local?: 'x' | 'y' | 'z' } | null = null;
+  private drag: { mode: 'object' | 'pull' | 'draw' | 'aim' | 'tap'; x: number; y: number; id?: string; add?: boolean; moved?: boolean; plane?: THREE.Plane; from?: THREE.Vector3; start?: Map<string, { pos: Vec3; yaw: number }>; rest?: boolean; axis?: THREE.Vector3; param?: string; sign?: number; value?: number; pos?: Vec3; local?: 'x' | 'y' | 'z' } | null = null;
   private turn: { start: Map<string, { pos: Vec3; yaw: number }>; at: THREE.Vector3; yaw: number } | null = null;
 
   constructor(private el: HTMLElement, private canvas: HTMLCanvasElement, private host: Host, private values: (id: string) => Values, private colorOf: (p: Profile | undefined, v: Values) => string) {
@@ -194,7 +194,7 @@ export class SpaceView {
     const b = new THREE.Box3(); for (const n of this.nodes.values()) if (!this.sel.length || this.sel.includes(n.id)) { n.group.updateMatrixWorld(true); b.union(n.box.clone().applyMatrix4(n.group.matrixWorld)); } if (b.isEmpty()) return this.setView(this.view); const c = b.getCenter(new THREE.Vector3()), r = Math.max(1.6, b.getSize(new THREE.Vector3()).length() / 2);
     if (this.view === '3d') { const dir = this.persp.position.clone().sub(this.orbit.target).normalize(); this.persp.position.copy(c).addScaledVector(dir, r * 3.2); } else { const o = this.ortho.position.clone().sub(this.orbit.target); this.ortho.zoom = this.ortho.top / (r * 1.15); this.ortho.position.copy(c).add(o); this.ortho.updateProjectionMatrix(); } this.orbit.target.copy(c); this.orbit.update(); this.wake();
   }
-  setTool(t: Tool) { this.cancel(); this.tool = t; this.place(); this.canvas.style.cursor = { select: 'default', move: 'move', rotate: 'default', pull: 'ns-resize', block: 'crosshair', wall: 'crosshair', measure: 'crosshair' }[t]; }
+  setTool(t: Tool) { this.cancel(); this.tool = t; this.place(); this.canvas.style.cursor = { select: 'default', aim: 'crosshair', move: 'move', rotate: 'default', pull: 'ns-resize', block: 'crosshair', wall: 'crosshair', measure: 'crosshair' }[t]; }
   /** Ponto do chão no centro da vista, onde entram as peças novas. */
   center(): Vec3 { const t = this.orbit.target; return { x: this.grid(t.x), y: this.grid(-t.z), z: 0 }; }
   /** Pontos de fixação da peça, em metros do palco. */
@@ -221,11 +221,17 @@ export class SpaceView {
   private down(e: PointerEvent) {
     if (e.button !== 0 || e.target !== this.canvas || this.drag) return; const at = { x: e.clientX, y: e.clientY };
     if (this.tool === 'move' || this.tool === 'rotate') { this.drag = { mode: 'tap', ...at, add: e.ctrlKey || e.shiftKey }; return; }
+    if (this.tool === 'aim') { const h = this.hit(e); if (h && this.nodes.get(h.id)?.lamp) { this.host.pick(h.id, e.ctrlKey || e.shiftKey); return; } if (!this.sel.some(i => this.nodes.get(i)?.lamp)) { this.host.hint('Toque primeiro nos aparelhos que vão mirar.'); return; } this.hold(e); this.drag = { mode: 'aim', ...at }; this.aimAt(e); return; }
     if (['block', 'wall', 'measure'].includes(this.tool)) { const f = this.onPlane(e, new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)); if (!f || (this.view !== '3d' && this.view !== 'top')) { this.host.hint('Desenhe na vista 3D ou na Planta.'); return; } this.hold(e); f.set(this.grid(f.x), 0, this.grid(f.z)); this.drag = { mode: 'draw', ...at, from: f }; return; }
     const h = this.hit(e); if (!h) { this.drag = { mode: 'tap', ...at, add: e.ctrlKey || e.shiftKey }; return; }
     if (this.tool === 'pull') { this.startPull(e, h, at); return; }
     this.hold(e); const add = e.ctrlKey || e.shiftKey, was = this.sel.includes(h.id); if (!was || add) this.host.pick(h.id, add);
     const n = this.view === 'front' ? new THREE.Vector3(0, 0, 1) : this.view === 'side' ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0); this.drag = { mode: 'object', ...at, id: h.id, add, plane: new THREE.Plane().setFromNormalAndCoplanarPoint(n, h.point), from: h.point.clone() };
+  }
+  /** Ponto do piso ou da peça sólida sob o ponteiro. */
+  private aimAt(e: PointerEvent) {
+    const r = this.aimRay(e), h = r.intersectObjects([...this.nodes.values()].filter(o => o.kind === 'prop' && SOLID.has(o.type)).map(o => o.group), true).find(q => q.object instanceof THREE.Mesh), f = r.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3()), t = h && (!f || h.distance < f.distanceTo(r.ray.origin)) ? h.point : f;
+    if (!t || t.length() > 80) { this.host.hint('Aponte para o piso, uma parede ou outra peça.'); return; } const p = toP(t); this.host.hint(`Mira  X ${p.x.toFixed(2)}  Y ${p.y.toFixed(2)}  Altura ${p.z.toFixed(2)} m`); this.host.aim(p);
   }
   private hold(e: PointerEvent) { this.orbit.enabled = false; this.el.setPointerCapture(e.pointerId); }
   private startPull(e: PointerEvent, h: { id: string; face?: THREE.Face | null; object: THREE.Object3D; point: THREE.Vector3 }, at: { x: number; y: number }) {
@@ -237,7 +243,7 @@ export class SpaceView {
   /** Quanto o ponteiro andou ao longo de um eixo no espaço. */
   private along(e: PointerEvent, from: THREE.Vector3, axis: THREE.Vector3) { const r = this.aimRay(e).ray, w = from.clone().sub(r.origin), b = axis.dot(r.direction), k = 1 - b * b; return k < 1e-4 ? 0 : (b * r.direction.dot(w) - axis.dot(w)) / k; }
   private moveTo(e: PointerEvent) {
-    const d = this.drag; if (!d) return; if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 5) return; const first = !d.moved; d.moved = true; if (d.mode === 'tap') return;
+    const d = this.drag; if (!d) return; if (d.mode === 'aim') { this.aimAt(e); return; } if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 5) return; const first = !d.moved; d.moved = true; if (d.mode === 'tap') return;
     if (d.mode === 'pull') { const it = ITEMS[this.nodes.get(d.id!)!.type].params[d.param!], step = it.step && it.step < 0.5 ? it.step : this.opt.snap || 0.01, raw = d.value! + this.along(e, d.from!, d.axis!), v = r2(Math.min(it.max ?? 100, Math.max(it.min ?? 0.05, Math.round(raw / step) * step))), o = this.project.props.find(q => q.id === d.id)!; const pos = d.local === 'y' ? o.pos : toP(toT(d.pos!).addScaledVector(d.axis!, (v - d.value!) / 2)); this.host.hint(`${it.label}: ${v.toFixed(2).replace('.', ',')} m`); this.host.resize(d.id!, { ...o.params, [d.param!]: v }, pos); return; }
     if (d.mode === 'draw') { const q = this.onPlane(e, new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)); if (!q) return; q.set(this.grid(q.x), 0, this.grid(q.z)); this.sketch(d.from!, q); return; }
     if (first) { if (!this.sel.includes(d.id!)) { this.cancel(); return; } this.host.begin(); d.start = this.starts(); const s = d.start.get(d.id!)!; d.rest = Math.abs(s.pos.z - this.baseOf(d.id!) - this.levelAt(s.pos.x, s.pos.y, new Set(d.start.keys()))) < 0.06; }

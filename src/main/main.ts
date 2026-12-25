@@ -26,7 +26,7 @@ function start() {
   setInterval(() => { if (store.projects().length) autoBackup(); }, 30 * 60e3).unref();
   const link = new MaLink(); let trainer: Awaited<ReturnType<typeof startTrainer>> | undefined;
   const emit = (ev: string, v?: unknown) => { if (win && !win.isDestroyed()) win.webContents.send(ev, v); };
-  link.on('state', v => emit('state', v)); link.on('streamfail', v => emit('streamfail', v)); link.on('log', v => { store.logCommand(v); emit('log', v); });
+  link.on('state', v => emit('state', v)); link.on('streamfail', v => emit('streamfail', v)); link.on('dmx', v => emit('dmx', v)); link.on('mirrorend', v => emit('mirrorend', v)); link.on('log', v => { store.logCommand(v); emit('log', v); });
 
   const saveText = async (name: string, ext: string, label: string, text: string) => { const r = await dialog.showSaveDialog(win!, { defaultPath: path.join(app.getPath('documents'), name), filters: [{ name: label, extensions: [ext] }] }); if (r.canceled || !r.filePath) return null; fs.writeFileSync(r.filePath, text); return r.filePath; };
   const openText = async (ext: string, label: string) => { const r = await dialog.showOpenDialog(win!, { properties: ['openFile'], filters: [{ name: label, extensions: [ext] }] }); return r.canceled ? null : fs.readFileSync(r.filePaths[0], 'utf8'); };
@@ -55,7 +55,7 @@ function start() {
     reveal: async p => { shell.showItemInFolder(p); },
     connect: (a, b, c, d) => link.connect(a, b, c, d), disconnect: async () => link.disconnect(),
     trainer: async () => { trainer ??= await startTrainer(); return link.connect('127.0.0.1', trainer.port, 'treino', 'treino'); },
-    setMode: async m => link.setMode(m), send: (c, k) => link.send(c, k), create: (b, o) => link.create(b, o), panic: r => link.panic(r), release: l => link.release(l),
+    setMode: async m => link.setMode(m), send: (c, k) => link.send(c, k), create: (b, o) => link.create(b, o), mirror: async b => link.mirror(b), panic: r => link.panic(r), release: l => link.release(l),
     showPick: async kind => { const r = await dialog.showOpenDialog(win!, kind === 'folder' ? { title: 'Pasta com os exports', properties: ['openDirectory'] } : { title: 'Abrir show ou exports', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Arquivos da grandMA2', extensions: ['gz', 'show', 'xml', 'zip'] }] }); return r.canceled ? null : lab.open(r.filePaths); },
     showOpen: async p => { if (!Array.isArray(p) || p.some(x => typeof x !== 'string' || !path.isAbsolute(x))) throw new Error('Caminho inválido.'); return lab.open(p); }, showPlan: async (...a) => lab.plan(...a), showConvert: async (s, i, t, k, c) => lab.convert(s, i, t, k, c), showList: async () => lab.list(),
     showCopy: async dir => { const r = await dialog.showOpenDialog(win!, { title: 'Onde salvar a cópia', defaultPath: app.getPath('documents'), properties: ['openDirectory', 'createDirectory'] }); return r.canceled ? null : lab.copyTo(dir, r.filePaths[0]); },

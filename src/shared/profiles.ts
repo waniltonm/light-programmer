@@ -76,6 +76,8 @@ export function toDmx(c: Channel, natural: number): { coarse: number; fine?: num
   if (c.fine) { const v = Math.round(r * 65535); return { coarse: v >> 8, fine: v & 255 }; }
   return { coarse: Math.round(r * 255) };
 }
+/** Caminho inverso: do DMX lido na mesa para o valor natural do perfil. */
+export const fromDmx = (c: Channel, coarse: number, fine = 0): number => +(c.from + (c.fine ? (coarse * 256 + fine) / 65535 : coarse / 255) * (c.to - c.from)).toFixed(3);
 export function validateProfile(p: Profile): string[] {
   const e: string[] = [], used = new Map<number, string>(), attrs = new Set<string>();
   if (!p.model.trim()) e.push('Informe o modelo do aparelho.');

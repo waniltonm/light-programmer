@@ -1,7 +1,7 @@
 import net from 'node:net';
 import { splitCommands } from '../shared/ma.ts';
 /** Mesa de treino: imita o diálogo Telnet para praticar e testar. NÃO reproduz a grandMA2 real. */
-export function startTrainer(port = 0, opt: { password?: string } = {}): Promise<{ port: number; log: string[]; objects: Map<string, string>; close: () => void; dropAll: () => void; mute: boolean }> {
+export function startTrainer(port = 0, opt: { password?: string } = {}): Promise<{ port: number; log: string[]; objects: Map<string, string>; close: () => void; dropAll: () => void; mute: boolean; dmx: Uint8Array }> {
   const objects = new Map<string, string>(), log: string[] = [], socks = new Set<net.Socket>();
   const norm = (s: string) => s.replace(/\bEffect 1\.(\d+)/i, 'Effect $1').replace(/\bMacro 1\.(\d+)/i, 'Macro $1').replace(/^Cue (\S+) (Sequence \d+)$/i, '$2 Cue $1');
   for (let i = 1; i <= 24; i++) objects.set(`Fixture ${i}`, `Aparelho ${i}`);
@@ -21,9 +21,10 @@ export function startTrainer(port = 0, opt: { password?: string } = {}): Promise
     if ((m = c.match(/^Label (.+?) "([^"]*)"$/i))) { const k = norm(m[1]); if (!objects.has(k)) return 'Error #14: OBJECT DOES NOT EXIST'; objects.set(k, m[2]); return ''; }
     if ((m = c.match(/^(?:SelFix )?(Fixture|Group) ([\d+ ]+)/i))) { for (const n of m[2].split('+')) if (!objects.has(`${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()} ${n.trim()}`)) return 'Error #14: OBJECT DOES NOT EXIST'; return ''; }
     if (/^(Assign|Clear|Off|On|Go|Goto|At|Attribute|SelFix|Macro|Release|Blackout|Highlight|Set)/i.test(c)) return '';
+    if ((m = c.match(/^LUA ".*for b=(\d+),(\d+) do.*feedback\('(\w+):'/i))) { const a = +m[1], t = m[3]; return Array.from({ length: +m[2] - a + 1 }, (_, i) => `${t}:${a + i}:${Buffer.from(state.dmx.slice((a + i) * 128, (a + i + 1) * 128)).toString('hex')}#`).join('\r\n'); }
     return 'Error #1: UNKNOWN COMMAND';
   };
-  const state = { mute: false };
+  const state = { mute: false, dmx: new Uint8Array(131072) };
   return new Promise((ok, fail) => {
     const srv = net.createServer(s => {
       socks.add(s); s.on('close', () => socks.delete(s)); s.on('error', () => {}); let b = '', logged = false;

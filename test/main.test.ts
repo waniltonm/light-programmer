@@ -1,5 +1,5 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
-import { MaLink, packValues } from '../src/main/telnet.ts'; import { startTrainer } from '../src/main/trainer.ts'; import { Store } from '../src/main/db.ts';
+import { MaLink, packValues } from '../src/main/telnet.ts'; import { readCommand, runs } from '../src/main/mirror.ts'; import { startTrainer } from '../src/main/trainer.ts'; import { Store } from '../src/main/db.ts';
 import { collect, EVERYTHING } from '../src/shared/exporter.ts'; import { BUILTIN_PROFILES } from '../src/shared/profiles.ts'; import { demo } from './demo.ts';
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 const up = async (mode: 'sim' | 'test' | 'real', o = {}) => { const t = await startTrainer(0, { password: 'ok' }), l = new MaLink({ timeout: 700, retryBase: 60, ...o }); await l.connect('127.0.0.1', t.port, 'u', 'ok'); l.setMode(mode); return { t, l, end: () => { l.disconnect(); t.close(); } }; };
@@ -43,3 +43,12 @@ test('valores seguidos viajam juntos, na mesma ordem', () => {
   const v = (i: number) => `Fixture ${i}; Attribute "PAN" At ${i}`, o = packValues(['ClearAll', ...Array.from({ length: 12 }, (_, i) => v(i + 1)), 'Store Cue 1 Sequence 5 /nc', v(1)]);
   assert.deepEqual(o.map(l => l.split('; Fixture').length), [1, 10, 2, 1, 1]); assert.ok(o[1].startsWith(v(1)) && o[1].endsWith(v(10)));
 });
+
+test('ver a mesa: lê o DMX, acompanha mudanças, respeita o modo e avisa quando cai', async () => {
+  const { t, l, end } = await up('real'); const got = new Map<number, number[]>(), ends: string[] = []; let n = 0; l.on('dmx', f => { n++; for (const [b, v] of f) got.set(b, v); }); l.on('mirrorend', w => ends.push(w));
+  t.dmx[0] = 128; t.dmx[640] = 7; assert.equal(l.mirror([0, 1, 5]), null); await wait(500); assert.ok(n >= 2, String(n)); assert.equal(got.get(0)![0], 128); assert.equal(got.get(5)![0], 7); assert.equal(got.get(1)!.length, 128);
+  t.dmx[0] = 200; await wait(300); assert.equal(got.get(0)![0], 200); assert.equal((await l.send(['List Group']))[0].status, 'ok');
+  l.setMode('sim'); assert.deepEqual(ends, ['']); assert.match(l.mirror([0])!, /modo Teste/); const k = n; await wait(300); assert.equal(n, k); l.setMode('test'); assert.equal(l.mirror([0]), null); await wait(300); assert.ok(n > k);
+  assert.match(l.mirror([-1])!, /inválidos/); l.mirror(null); await wait(50); const z = n; await wait(250); assert.equal(n, z); assert.equal(l.mirror([0]), null); await wait(200); t.dropAll(); await wait(200); assert.equal(ends.length, 2); end();
+});
+test('leitura agrupa blocos vizinhos e não aceita texto no comando', () => { assert.deepEqual(runs([5, 0, 1, 1, 2]), [[0, 2], [5, 5]]); assert.deepEqual(runs(Array.from({ length: 10 }, (_, i) => i)), [[0, 7], [8, 9]]); assert.equal((readCommand('A', 0, 2).match(/"/g) ?? []).length, 2); });

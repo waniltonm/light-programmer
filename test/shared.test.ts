@@ -109,3 +109,10 @@ test('respostas reais do onPC 3.9.63.11 são entendidas', () => {
   assert.deepEqual(parseList('Executing : List Effect\n          No.  Name                Info  \nEffect  1 1    BMP Rainbow Hue            (1)\nEffect 24 24   P/T Circle                 (2)\n [Channel]>').map(x => [x.no, x.name]), [['1', 'BMP Rainbow Hue'], ['24', 'P/T Circle']]);
   assert.deepEqual(parseList('Fixture  1 GS15LRV6 1   1      -      3 Giotto Spot 1500 LRV 16 bit   1.001  No').map(x => [x.no, x.name]), [['1', 'GS15LRV6 1']]);
 });
+test('patch, Grand Master e DMX lidos da mesa', async () => {
+  const { parsePatch, parseMaster } = await import('../src/shared/ma.ts'), { fromDmx, toDmx } = await import('../src/shared/profiles.ts');
+  const p = parsePatch('  Name  FixId  ChaId  FixtureType  Patch\nFixture  1 GS15LRV6 1  1  -  3 Giotto Spot 1500 LRV 16 bit  1.001  No  0.00  0.00  (1)\nFixture 10 X  10  -  3 Giotto  2.289  No  0.00\nFixture 11 Y  11  -  3 Giotto  -  No  0.00');
+  assert.deepEqual(p, [{ fid: 1, name: 'GS15LRV6', type: 'Giotto Spot 1500 LRV 16 bit', universe: 1, address: 1 }, { fid: 10, name: 'X', type: 'Giotto', universe: 2, address: 289 }]); assert.equal(parseMaster('SpecialMaster 2.1 Grand  77.65%\nSpecialMaster 2.2 Program Time  0.00%'), 77.65); assert.equal(parseMaster('nada'), null); assert.deepEqual(parsePatch('WARNING, NO OBJECTS FOUND FOR LIST'), []);
+  const pan = { attr: 'PAN', name: 'Pan', coarse: 1, fine: 2, from: -265, to: 265, def: 0 }, cy = { attr: 'COLORRGB1', name: 'C', coarse: 3, from: 100, to: 0, def: 100 };
+  const d = toDmx(pan, 53.4); assert.ok(Math.abs(fromDmx(pan, d.coarse, d.fine) - 53.4) < 0.01); assert.equal(fromDmx(cy, 0), 100); assert.equal(fromDmx(cy, 255), 0);
+});

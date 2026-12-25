@@ -2,10 +2,10 @@ import { useSyncExternalStore } from 'react';
 import { LayerStack } from '../shared/layers.ts';
 import { clamp, type Effect, type Fixture, type Motion, type MotionPoint, type Target, type Values, type Vec3 } from '../shared/types.ts';
 import { aim } from '../shared/geometry.ts';
-import { capabilities, clampValues, colorValues } from '../shared/profiles.ts';
+import { capabilities, clampValues, colorValues, fromDmx } from '../shared/profiles.ts';
 import { sampleFx } from '../shared/fx.ts';
 import { motionValues, sampleMotion, smoothPoints } from '../shared/motion.ts';
-import { releaseLines, valueLines } from '../shared/ma.ts';
+import { parseMaster, parsePatch, releaseLines, valueLines } from '../shared/ma.ts';
 import { api, byIds, get, profileOf, set, toast } from './store.ts';
 
 /** Motor em tempo real. live = o que pode ir à mesa; preview = só na tela. */
@@ -16,7 +16,66 @@ const tracks = new Map<string, { target: Target; cur: Vec3; hist: { t: number; p
 const sent = new Map<string, Values>(); let ver = 0; const subs = new Set<() => void>();
 export const bump = () => { ver++; subs.forEach(f => f()); };
 export const useEngine = () => useSyncExternalStore(f => { subs.add(f); return () => { subs.delete(f); }; }, () => ver);
-export const valuesOf = (id: string): Values => ({ ...live.resolve(id), ...preview?.get(id) });
+/** O que está saindo da mesa. Entre duas leituras, o movimento é suavizado; rodas de cor e gobo pulam direto. */
+const SMOOTH = new Set(['PAN', 'TILT', 'DIM', 'ZOOM', 'IRIS', 'FOCUS', 'FROST', 'COLORRGB1', 'COLORRGB2', 'COLORRGB3']), dmx = new Map<number, number[]>();
+let patch = new Map<number, number>(), was = new Map<string, Values>(), desk = new Map<string, Values>(), deskAt = 0, deskGap = 110, watched = '';
+const deskOf = (id: string): Values | undefined => {
+  const b = desk.get(id), a = was.get(id); if (!b || !a) return b; const k = Math.min(1, (performance.now() - deskAt) / deskGap); if (k >= 1) return b;
+  const o: Values = {}; for (const q in b) o[q] = SMOOTH.has(q) && a[q] !== undefined ? a[q] + (b[q] - a[q]) * k : b[q]; return o;
+};
+const beats: number[] = [];
+/** Leituras da mesa por segundo. */
+export const deskRate = () => { const t = performance.now(); return beats.filter(b => t - b < 2000).length / 2; };
+export const valuesOf = (id: string): Values => {
+  const mine = { ...live.resolve(id), ...preview?.get(id) }; if (!get().desk) return mine; const d = deskOf(id); if (!d) return mine;
+  // Com a Saída ao vivo ligada, o dimmer da mesa já inclui o Grand Master dela.
+  return { ...d, ...mine, ...(get().out && d.DIM !== undefined && !preview?.has(id) ? { DIM: d.DIM } : {}) };
+};
+const addressOf = (f: Fixture) => (patch.size ? patch.get(f.fid) : (f.universe - 1) * 512 + f.address);
+function watchList() { const s = new Set<number>(); for (const f of get().project?.fixtures ?? []) { const a = addressOf(f), p = profileOf(f); if (a && p) for (let b = (a - 1) >> 7; b <= (a + p.footprint - 2) >> 7; b++) s.add(b); } return [...s].sort((a, b) => a - b); }
+export function onDmx(frame: [number, number[]][]) {
+  if (!get().desk) return; beats.push(performance.now()); if (beats.length > 60) beats.splice(0, 30); for (const [b, v] of frame) dmx.set(b, v); const at = (n: number) => dmx.get((n - 1) >> 7)?.[(n - 1) & 127], next = new Map<string, Values>(), t = performance.now(); let changed = false;
+  for (const f of get().project?.fixtures ?? []) {
+    const a = addressOf(f), p = profileOf(f); if (!a || !p) continue; const v: Values = {};
+    for (const c of p.channels) { const x = at(a + c.coarse - 1), y = c.fine ? at(a + c.fine - 1) : 0; if (x !== undefined && y !== undefined) v[c.attr] = fromDmx(c, x, y); }
+    next.set(f.id, v); const o = desk.get(f.id); if (!o || Object.keys(v).some(k => v[k] !== o[k])) changed = true;
+  }
+  if (changed || desk.size !== next.size) { was = new Map([...next.keys()].map(id => [id, deskOf(id) ?? next.get(id)!])); deskGap = Math.min(400, Math.max(60, t - deskAt)); desk = next; deskAt = t; bump(); }
+  const l = watchList(); if (l.length && l.join() !== watched) { watched = l.join(); void api.mirror(l); }
+}
+/** Aparelhos que a mesa conhece. Um ID que não existe nela faz a mesa recusar o comando inteiro, então ele não é enviado. */
+async function loadPatch(): Promise<string | null> { const [r] = await api.send(['List Fixture']); if (r?.status !== 'ok') return r?.error || 'Passe para o modo Teste ou Real para ver a mesa.'; patch = new Map(parsePatch(r.reply).map(d => [d.fid, (d.universe - 1) * 512 + d.address])); return null; }
+const known = (f: Fixture) => !patch.size || patch.has(f.fid);
+export async function setDesk(on: boolean) {
+  if (!on) { set({ desk: false }); desk.clear(); was.clear(); dmx.clear(); watched = ''; bump(); await api.mirror(null); return; }
+  const fs = get().project?.fixtures ?? []; if (!fs.length) return toast('Cadastre os aparelhos do projeto primeiro.', 'bad');
+  const no = await loadPatch(); if (no) return toast(no, 'bad');
+  const l = watchList(); if (!l.length) return toast('Nenhum aparelho do projeto está no patch da mesa. Confira os IDs.', 'bad'); const e = await api.mirror(l); if (e) return toast(e, 'bad'); watched = l.join(); set({ desk: true });
+  const miss = patch.size ? fs.filter(f => !patch.has(f.fid)) : []; toast(miss.length ? `Mostrando a saída da mesa. Fora do patch dela: ${miss.slice(0, 6).map(f => f.fid).join(', ')}${miss.length > 6 ? '...' : ''}.` : patch.size ? 'O palco e o 3D mostram o que sai da mesa.' : 'Mostrando a saída da mesa pelos endereços do projeto, porque ela não informou o patch.', miss.length ? 'bad' : 'ok');
+}
+export interface CheckRow { fid: number; name: string; ok: boolean; note: string }
+const LABEL: Record<string, string> = { PAN: 'Pan', TILT: 'Tilt', DIM: 'Dimmer', COLORRGB1: 'Cor' };
+/** Testa os dois lados: envia valores diferentes para cada aparelho, duas vezes, e confere o que sai da mesa. */
+export async function checkLink(): Promise<{ rows: CheckRow[]; ms: number } | null> {
+  if (!get().desk) await setDesk(true); if (!get().desk) return null; const was = get().out; if (!was) await setOut(true); if (!canSend()) { if (!was) await setOut(false); return null; }
+  const [m] = await api.send(['List SpecialMaster 2.1']), gm = (m?.status === 'ok' ? parseMaster(m.reply) : null) ?? 100, fs = get().project!.fixtures, bad = new Map<string, Set<string>>(), own = 'check'; let ms = 0;
+  const wantOf = (f: Fixture, i: number, step: number): Values => { const p = profileOf(f), k = fs.length > 1 ? i / (fs.length - 1) : 0.5, r = step ? 1 - k : k; return p ? clampValues(p, { PAN: -20 + 40 * r + step * 3, TILT: 12 + 18 * r + step * 3, DIM: step ? 70 : 40, COLORRGB1: step ? 80 : 20 }) : {}; };
+  const wrong = (f: Fixture, w: Values) => { const v = desk.get(f.id), p = profileOf(f); return Object.keys(w).filter(a => { const c = p?.channels.find(q => q.attr === a), tol = Math.max(0.3, c ? (Math.abs(c.to - c.from) / (c.fine ? 65535 : 255)) * 2 : 1); return v?.[a] === undefined || Math.abs(v[a] - (a === 'DIM' ? (w[a] * gm) / 100 : w[a])) > tol; }); };
+  try {
+    for (const step of [0, 1]) {
+      const want = fs.map((f, i) => wantOf(f, i, step)), t = performance.now(); fs.forEach((f, i) => live.set(own, 'Teste dos dois lados', 9, f.id, want[i])); bump();
+      let left = fs.length; while (performance.now() - t < 3500 + fs.length * 40 && get().desk && get().out) { left = fs.filter((f, i) => addressOf(f) && wrong(f, want[i]).length).length; if (!left) break; await new Promise(r => setTimeout(r, 40)); }
+      if (!left) ms = Math.max(ms, performance.now() - t); fs.forEach((f, i) => { const s = bad.get(f.id) ?? new Set(); wrong(f, want[i]).forEach(a => s.add(a)); bad.set(f.id, s); });
+    }
+  } finally { await release(own); if (!was) await setOut(false); }
+  return { ms: Math.round(ms), rows: fs.map(f => { const w = [...bad.get(f.id)!], n = Object.keys(wantOf(f, 0, 0)).length; return { fid: f.fid, name: f.name, ok: !!addressOf(f) && n > 0 && !w.length, note: !addressOf(f) ? 'Fora do patch da mesa' : !n ? 'Perfil sem Pan, Tilt, dimmer ou cor' : !w.length ? 'Certo' : w.length === n ? 'Não respondeu: confira o ID, o perfil e quem controla o aparelho' : `Diferente: ${w.map(a => LABEL[a]).join(', ')}. Confira o perfil` }; }) };
+}
+/** Copia para o programador o que a mesa mostra agora. O Grand Master é descontado para o preset guardar o valor programado. */
+export async function takeDesk(ids: string[]) {
+  const [r] = await api.send(['List SpecialMaster 2.1']), gm = r?.status === 'ok' ? parseMaster(r.reply) : null;
+  const n = setProg(ids, f => { const v = desk.get(f.id); return v && { ...v, ...(v.DIM !== undefined && gm ? { DIM: Math.min(100, Math.round((v.DIM / gm) * 1000) / 10) } : {}) }; });
+  toast(n ? `Valores de ${n} ${n === 1 ? 'aparelho trazidos' : 'aparelhos trazidos'} da mesa.${gm === 0 ? ' O Grand Master está em zero: confira o dimmer.' : ''}` : 'A mesa ainda não informou estes aparelhos.', n ? 'ok' : 'bad');
+}
 export const isTracking = (id: string) => tracks.has(id);
 export const trackPos = (id: string) => tracks.get(id)?.cur;
 export const lostOf = (id: string) => [...(tracks.get(id)?.lost ?? [])];
@@ -82,12 +141,13 @@ function tick() {
       const m = g.maxSpeed * dt, q = prev ? { pan: prev.pan + clamp(r.pan - prev.pan, -m, m), tilt: prev.tilt + clamp(r.tilt - prev.tilt, -m, m) } : r; k.prev.set(x.id, q); live.set(`trk:${g.id}`, `Tracking: ${g.name}`, 5, x.id, { PAN: +q.pan.toFixed(2), TILT: +q.tilt.toFixed(2) });
     }); moved = true;
   }
+  if (get().desk && t - deskAt < deskGap + 40) moved = true;
   if (moved) bump();
   if (t - lastSend >= 45 && canSend()) {
     lastSend = t; const out: { fid: number; values: Values }[] = [];
-    for (const id of Object.keys(live.controlled())) { const v = live.resolve(id), o = sent.get(id) ?? {}, d: Values = {}; for (const a in v) if (!(Math.abs(v[a] - o[a]) < 0.05)) d[a] = o[a] = v[a]; sent.set(id, o); const f = byIds([id])[0]; if (f && Object.keys(d).length) out.push({ fid: f.fid, values: d }); }
+    for (const id of Object.keys(live.controlled())) { const f = byIds([id])[0]; if (!f || !known(f)) continue; const v = live.resolve(id), o = sent.get(id) ?? {}, d: Values = {}; for (const a in v) if (!(Math.abs(v[a] - o[a]) < 0.05)) d[a] = o[a] = v[a]; sent.set(id, o); if (Object.keys(d).length) out.push({ fid: f.fid, values: d }); }
     if (out.length) api.stream(valueLines(out));
   }
 }
 export const startEngine = () => { setInterval(tick, 20); };
-export async function setOut(on: boolean) { if (on) { sent.clear(); set({ out: true }); } else { set({ out: false }); const r = Object.fromEntries([...sent].map(([id, v]) => [id, Object.keys(v)])); await free(r); } }
+export async function setOut(on: boolean) { if (on) { sent.clear(); patch.clear(); const no = await loadPatch(); if (no) return toast(no, 'bad'); const miss = (get().project?.fixtures ?? []).filter(f => !known(f)); if (miss.length) toast(`Fora do patch da mesa, sem envio: ${miss.slice(0, 6).map(f => f.fid).join(', ')}${miss.length > 6 ? '...' : ''}.`, 'info'); set({ out: true }); } else { set({ out: false }); const r = Object.fromEntries([...sent].map(([id, v]) => [id, Object.keys(v)])); await free(r); } }

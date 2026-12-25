@@ -1,9 +1,10 @@
 import net from 'node:net';
 import { EventEmitter } from 'node:events';
 import type { CmdResult, CmdStatus, LinkInfo, LinkMode } from '../shared/types.ts';
+import { type DmxFrame, parseFrame, readCommand, runs } from './mirror.ts';
 import { clean, isQuery, objectExists, parseError, PROMPT, validateCommand, type Block } from '../shared/ma.ts';
 
-interface Job { text: string; shown: string; quiet: number; timeout: number; stream: boolean; done: (r: CmdResult) => void }
+interface Job { text: string; shown: string; quiet: number; timeout: number; stream: boolean; /** Leitura da saída: termina quando o texto esperado chega inteiro. */ full?: (t: string) => boolean; done: (r: CmdResult) => void }
 export interface LinkOptions { timeout?: number; retryBase?: number; maxRetries?: number; keepAlive?: number }
 const res = (command: string, status: CmdStatus, reply = '', error?: string): CmdResult => ({ command, status, reply, error, at: new Date().toISOString() });
 
@@ -24,7 +25,28 @@ export class MaLink extends EventEmitter {
 
   private set(p: Partial<LinkInfo>) { this.info = { ...this.info, ...p }; this.emit('state', this.info); }
   private log(r: CmdResult) { this.emit('log', r); return r; }
-  setMode(mode: LinkMode) { if (mode !== 'real') this.frame.clear(); this.set({ mode }); }
+  private eye: { blocks: number[] } | null = null;
+  /** Liga, ajusta ou desliga a leitura do que sai da mesa. Só lê: não muda nada no show. */
+  mirror(blocks: number[] | null): string | null {
+    if (!blocks) { this.eye = null; return null; }
+    if (!Array.isArray(blocks) || blocks.length > 512 || blocks.some(b => !Number.isInteger(b) || b < 0 || b > 1023)) return 'Endereços inválidos.';
+    if (this.info.mode === 'sim') return 'Passe para o modo Teste ou Real para ver a mesa.'; if (this.info.state !== 'online') return 'Sem conexão com a mesa.';
+    if (this.eye) this.eye.blocks = blocks; else { this.eye = { blocks }; void this.watch(this.eye); } return null;
+  }
+  /** Divide a conexão com os comandos, um de cada vez. Com duas conexões ao mesmo tempo, a mesa deixa comandos sem resposta. */
+  private async watch(eye: { blocks: number[] }) {
+    let n = 0, misses = 0;
+    while (this.eye === eye) {
+      const t = Date.now(), frame: DmxFrame = []; let whole = true;
+      for (const [a, b] of runs(eye.blocks)) {
+        const tag = `LP${(n++).toString(36)}`, size = b - a + 1; const r = await this.push(readCommand(tag, a, b), 'Leitura da saída', 0, true, true, x => parseFrame(clean(x), tag).size === size);
+        if (this.eye !== eye) return; const got = parseFrame(r.reply, tag); frame.push(...got); if (got.size < size) { whole = false; break; }
+      }
+      misses = whole ? 0 : misses + 1; if (frame.length) this.emit('dmx', frame); if (misses >= 5) { this.eye = null; this.emit('mirrorend', 'A mesa parou de responder à leitura.'); return; }
+      await new Promise(r => setTimeout(r, Math.max(20, 110 - (Date.now() - t))));
+    }
+  }
+  setMode(mode: LinkMode) { if (mode === 'sim' && this.eye) { this.mirror(null); this.emit('mirrorend', ''); } if (mode !== 'real') this.frame.clear(); this.set({ mode }); }
 
   async connect(host: string, port: number, user: string, password: string): Promise<LinkInfo> {
     this.disconnect(); this.wanted = true; this.tries = 0; this.password = password;
@@ -35,6 +57,7 @@ export class MaLink extends EventEmitter {
   disconnect() { this.wanted = false; clearTimeout(this.retryT); this.drop(); this.set({ state: 'offline', loginVerified: false, message: undefined }); }
 
   private drop() {
+    if (this.eye) { this.mirror(null); this.emit('mirrorend', 'A conexão com a mesa caiu.'); }
     this.epoch++; clearInterval(this.keepT); clearTimeout(this.quietT); clearTimeout(this.limitT);
     const s = this.sock; this.sock = undefined; s?.removeAllListeners(); s?.on('error', () => {}); s?.destroy();
     this.frame.clear(); this.frameBusy = false; this.buf = '';
@@ -83,14 +106,14 @@ export class MaLink extends EventEmitter {
     }
     if (reply.length) this.sock?.write(Buffer.from(reply));
     this.buf += Buffer.from(out).toString('utf8'); if (!this.cur) { this.buf = this.buf.slice(-4000); return; }
-    clearTimeout(this.quietT);
+    clearTimeout(this.quietT); if (this.cur.full) { if (this.cur.full(this.buf)) this.finish(true); return; }
     const ready = PROMPT.test(clean(this.buf));
     this.quietT = setTimeout(() => this.finish(true), ready ? this.cur.quiet : 600);
   }
   private finish(answered: boolean) {
     const j = this.cur; if (!j) return; clearTimeout(this.quietT); clearTimeout(this.limitT); this.cur = undefined;
     const reply = clean(this.buf); this.buf = ''; const err = parseError(reply);
-    if (answered && reply) this.misses = 0; else this.misses++;
+    if (answered && reply) this.misses = 0; else if (!j.full) this.misses++;
     j.done(!answered || !reply ? res(j.shown, 'unverified', reply, 'A mesa não respondeu a tempo.') : err ? res(j.shown, 'error', reply, err) : res(j.shown, 'ok', reply));
     if (this.misses >= 3 && this.info.state === 'online') return this.lost();
     this.next();
@@ -99,8 +122,8 @@ export class MaLink extends EventEmitter {
     if (this.cur || !this.sock) return; const j = this.queue.shift(); if (!j) return;
     this.cur = j; this.buf = ''; this.sock.write(j.text + '\r\n'); this.limitT = setTimeout(() => this.finish(false), j.timeout);
   }
-  private push(text: string, shown = text, quiet = 30, stream = false, silent = false): Promise<CmdResult> {
-    return new Promise(done => { this.queue.push({ text, shown, quiet, timeout: stream ? 800 : this.o.timeout, stream, done: r => { if (!stream && !silent) this.log(r); done(r); } }); this.next(); });
+  private push(text: string, shown = text, quiet = 30, stream = false, silent = false, full?: Job['full']): Promise<CmdResult> {
+    return new Promise(done => { this.queue.push({ text, shown, quiet, timeout: stream ? 800 : this.o.timeout, stream, full, done: r => { if (!stream && !silent) this.log(r); done(r); } }); this.next(); });
   }
   private gate(cmd: string, confirmed: boolean): CmdResult | null {
     const v = validateCommand(cmd);

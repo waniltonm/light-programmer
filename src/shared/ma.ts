@@ -175,3 +175,16 @@ export function objectExists(raw: string): boolean { return !(/NO OBJECTS FOUND|
 export function parseList(raw: string): { no: string; name: string; line: string }[] {
   return clean(raw).split('\n').flatMap(line => { const m = line.match(/^\s*(?:(?:Fixture|Channel|Group|Preset|Effect|Sequence|Sequ|Cue|Exec|Executor|Macro)\s+)?(\d+(?:\.\d+)*)\s+(\S.*)$/i); return m ? [{ no: m[1], name: (m[2].startsWith(`${m[1]} `) ? m[2].slice(m[1].length).trim() : m[2]).split(/\s{2,}/)[0].replace(/^"|"$/g, ''), line: line.trim() }] : []; });
 }
+
+export interface DeskFixture { fid: number; name: string; type: string; universe: number; address: number }
+/** Lê o patch na resposta de "List Fixture". Aparelho sem endereço fica de fora. */
+export function parsePatch(reply: string): DeskFixture[] {
+  const out: DeskFixture[] = [];
+  for (const l of reply.split('\n')) {
+    const m = /^\s*Fixture\s+(\d+)\s+(.*)$/.exec(l); if (!m) continue; const c = m[2].split(/\s{2,}/).map(x => x.trim()), k = c.findIndex(x => /^\d{1,3}\.\d{3}$/.test(x)); if (k < 1) continue;
+    const [u, a] = c[k].split('.').map(Number); if (u >= 1 && a >= 1 && a <= 512) out.push({ fid: +m[1], name: c[0].replace(/\s+\d+$/, ''), type: c[k - 1].replace(/^\d+\s+/, ''), universe: u, address: a });
+  }
+  return out;
+}
+/** Grand Master em %, na resposta de "List SpecialMaster 2.1". */
+export const parseMaster = (reply: string): number | null => { const m = /SpecialMaster\s+2\.1\s.*?([\d.]+)%/i.exec(reply); return m ? +m[1] : null; };

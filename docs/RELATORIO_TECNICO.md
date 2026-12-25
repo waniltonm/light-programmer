@@ -1,6 +1,6 @@
 # Relatório técnico: viabilidade e arquitetura
 
-Versão 1.5.1, dezembro de 2026.
+Versão 1.6.0, dezembro de 2026.
 
 ## Conclusão
 
@@ -92,6 +92,21 @@ Show de laboratório com 10 Giotto Spot 1500, por Telnet. Foram criados 15 objet
 Um segundo teste foi feito pela interface do programa: 10 aparelhos, 4 grupos, 9 presets, 8 efeitos, 1 gravação e 2 cenas. Dimmer, cor, íris, frost, zoom, foco e gobo chegaram aos valores pedidos.
 
 Com outra conexão consultando a mesa 11 vezes por segundo, ela deixou de responder a alguns comandos e o programa desligou a saída ao vivo. Evite scripts pesados durante o uso ao vivo.
+
+### Ver a mesa (1.6.0)
+
+O programa lê o DMX calculado com `gma.show.getdmx` e recebe a resposta por `gma.feedback` na própria conexão Telnet. É só leitura.
+
+| Ponto | Resultado |
+|---|---|
+| Tamanho da resposta | A mesa corta cada linha perto de 500 letras. A leitura vai em blocos de 128 canais |
+| Leitura e envio em duas conexões | **Descartado.** Em 25 s, 12 comandos ficaram sem resposta e a conexão caiu |
+| Leitura e envio alternados na mesma conexão | 25 s sem falhas, 7 leituras por segundo, 0,3 s entre enviar e ler de volta |
+| Testar os dois lados, 10 aparelhos | 10 certos, resposta em 0,3 s |
+| Aparelho do projeto fora do patch | **Defeito corrigido.** Um ID inexistente faz a mesa recusar o comando inteiro, inclusive a liberação. O programa lê o patch e não envia para ele |
+| Grand Master | O DMX já vem com ele. Trazer da mesa desconta esse valor |
+
+Limites: a mesa informa a saída, os nomes e o patch. O conteúdo de presets e cues não vem por esse caminho; para guardar um visual, use Trazer da mesa e grave um preset. A posição dos aparelhos no 3D da mesa não é lida.
 
 Ainda falta: importar o plugin e as macros por arquivo, conferir a mira com aparelhos reais e testar outras versões.
 
