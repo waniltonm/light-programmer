@@ -35,6 +35,13 @@ export function Stage(props: P) {
       const [x0, y0] = to(-p.stage.width / 2, p.stage.depth); g.fillStyle = '#1b1e20'; g.fillRect(x0, y0, p.stage.width * s, p.stage.depth * s); g.lineWidth = 1; g.strokeStyle = '#262a2d'; g.beginPath();
       for (let x = Math.ceil(-p.stage.width / 2); x <= p.stage.width / 2; x++) { const [a, b] = to(x, 0); g.moveTo(a, b); g.lineTo(a, y0); } for (let y = 0; y <= p.stage.depth; y++) { const [a, b] = to(-p.stage.width / 2, y); g.moveTo(a, b); g.lineTo(a + p.stage.width * s, b); } g.stroke();
       const [, front] = to(0, 0); g.fillStyle = '#5c656b'; g.fillRect(x0, front - 1, p.stage.width * s, 2); g.font = '12px "Segoe UI"'; g.textAlign = 'center'; g.fillStyle = '#8b959b'; g.fillText('Plateia', w / 2, to(0, -AUD + 0.4)[1]); g.fillText('Fundo do palco', w / 2, y0 - 8);
+      const R = radius(p.fixtures, s), order = [...p.fixtures.filter(x => !S.has(x.id)), ...p.fixtures.filter(x => S.has(x.id))], show = cast()?.draw(p.fixtures.map(f => { const o = now.get(f.id)!, prf = profileOf(f), type = shapeOf(prf); return { f, type: ITEMS[type]?.light ? type : 'par', moving: !!channelOf(prf, 'PAN'), pan: o.pan, tilt: o.tilt, color: (o.v.DIM ?? 0) > 0.5 ? lightColor(prf, o.v) : null }; }), Math.ceil(R * 2.5 * d)), index = new Map(p.fixtures.map((f, i) => [f.id, i]));
+      for (const f of order) {
+        const [a, b] = to(f.pos.x, f.pos.y), on = S.has(f.id);
+        const sh = g.createRadialGradient(a, b, R * 0.2, a, b, R * 1.15); sh.addColorStop(0, on ? '#ffb02055' : '#8fa3ae3d'); sh.addColorStop(1, on ? '#ffb02000' : '#8fa3ae00'); g.fillStyle = sh; g.beginPath(); g.arc(a, b, R * 1.15, 0, 7); g.fill();
+        if (show) { const [u, t] = show.at(index.get(f.id)!), k = R * 1.25; g.imageSmoothingQuality = 'high'; g.drawImage(show.image, u, t, show.cell, show.cell, a - k, b - k, k * 2, k * 2); }
+      }
+      // A luz vem depois dos aparelhos, para nenhum desenho tapar o facho.
       g.globalCompositeOperation = 'lighter';
       for (const f of p.fixtures) {
         const { v, pan, tilt } = now.get(f.id)!, prf = profileOf(f), fixed = !channelOf(prf, 'PAN'); if (fixed) { if (v.DIM) { const [a, b] = to(f.pos.x, f.pos.y), gr = g.createRadialGradient(a, b, 0, a, b, s * 1.4), col = lightColor(prf, v); gr.addColorStop(0, col + hex2(v.DIM * 0.7)); gr.addColorStop(1, col + '00'); g.fillStyle = gr; g.beginPath(); g.arc(a, b, s * 1.4, 0, 7); g.fill(); } if (!v.DIM) continue; }
@@ -46,11 +53,8 @@ export function Stage(props: P) {
       }
       g.globalCompositeOperation = 'source-over';
       if (path && path.points.length) { g.strokeStyle = '#ffb020'; g.lineWidth = 2; g.beginPath(); path.points.forEach((q, i) => { const [a, b] = to(q.x, q.y); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.stroke(); if (path.onPoint) path.points.forEach((q, i) => { const [a, b] = to(q.x, q.y); g.fillStyle = i === path.sel ? '#fff' : i === 0 ? '#3ecf7a' : i === path.points.length - 1 ? '#f0524f' : '#ffb020'; g.beginPath(); g.arc(a, b, i === path.sel ? 7 : 4.5, 0, 7); g.fill(); }); }
-      const R = radius(p.fixtures, s), order = [...p.fixtures.filter(x => !S.has(x.id)), ...p.fixtures.filter(x => S.has(x.id))], show = cast()?.draw(p.fixtures.map(f => { const o = now.get(f.id)!, prf = profileOf(f), type = shapeOf(prf); return { f, type: ITEMS[type]?.light ? type : 'par', moving: !!channelOf(prf, 'PAN'), pan: o.pan, tilt: o.tilt, color: (o.v.DIM ?? 0) > 0.5 ? lightColor(prf, o.v) : null }; }), Math.ceil(R * 2.5 * d)), index = new Map(p.fixtures.map((f, i) => [f.id, i]));
       for (const f of order) {
         const [a, b] = to(f.pos.x, f.pos.y), on = S.has(f.id), lit = on || hover.current === f.id;
-        const sh = g.createRadialGradient(a, b, R * 0.2, a, b, R * 1.15); sh.addColorStop(0, on ? '#ffb02055' : '#8fa3ae3d'); sh.addColorStop(1, on ? '#ffb02000' : '#8fa3ae00'); g.fillStyle = sh; g.beginPath(); g.arc(a, b, R * 1.15, 0, 7); g.fill();
-        if (show) { const [u, t] = show.at(index.get(f.id)!), k = R * 1.25; g.imageSmoothingQuality = 'high'; g.drawImage(show.image, u, t, show.cell, show.cell, a - k, b - k, k * 2, k * 2); }
         if (lit || !show) { g.beginPath(); g.arc(a, b, R, 0, 7); g.lineWidth = on ? 2.5 : 1.5; g.strokeStyle = on ? '#ffb020' : lit ? '#e8ecee' : '#5c656b'; g.stroke(); }
         // O número continua à vista: é ele que liga o desenho ao patch da mesa.
         g.font = '600 11px Bahnschrift,"Segoe UI"'; const t = String(f.fid), w2 = g.measureText(t).width + 9, y = b + R + 9; g.fillStyle = on ? '#ffb020' : '#14171a'; g.strokeStyle = on ? '#ffb020' : '#5c656b'; g.lineWidth = 1; g.beginPath(); g.roundRect(a - w2 / 2, y - 7, w2, 14, 7); g.fill(); g.stroke(); g.fillStyle = on ? '#1a1200' : '#e8ecee'; g.textBaseline = 'middle'; g.fillText(t, a, y + 0.5); g.textBaseline = 'alphabetic';

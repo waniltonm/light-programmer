@@ -45,6 +45,9 @@ app.whenReady().then(async () => {
     await click('Descartar'); await click('Descartar', '.modal button'); await wait(1200); check('descartar tira da lista', dirs().length === 0 && /Solte aqui/.test(await main()));
     if (process.env.LP_SHOW) { picks = [process.env.LP_SHOW]; await click('Escolher arquivos'); await wait(500); await shot('85_show_real'); check('show real lido', (await main()).includes('Confirmada pelo histórico')); await click('Escolher destino'); await click('3.7.0', '.tile'); await wait(200); await shot('86_show_antigo'); check('show real para 3.7 pede reconstrução', (await main()).includes('Necessita reconstrução')); }
     w.setSize(1024, 700); await wait(250); await fit('1024x700'); await shot('87_minima');
+    // Projeto importado com perfil próprio: os aparelhos precisam seguir o alvo sem reabrir o programa
+    { w.setSize(1440, 900); picks = [path.join(__dirname, '../exemplos/LP_LAB_Giotto.lpproj')]; await click('Projetos', NV); await click('Importar arquivo'); await wait(500); picks = undefined; check('projeto importado', (await text('.proj')).includes('Giotto')); await click('Palco e grupos', NV); if (await text('.guide')) await click('Entendi'); await click('Todos'); await click('Seguir alvo', NV); await wait(200); if (await text('.guide')) await click('Entendi'); await click('Criar alvo'); await wait(150); await click('Os aparelhos escolhidos'); await wait(500); check('aparelhos importados seguem o alvo', /^[1-9]\d* aparelhos seguindo/.test(await text('.main .bar .muted')), await text('.main .bar .muted'));
+      await drag('.main .stage', [[0.4, 0.6], [0.5, 0.55], [0.6, 0.5]]); await wait(700); await shot('60_seguir_importado'); await click('Para de seguir'); }
     } else if (part === 'espaco') {
     // Ambiente 3D com o ponteiro real
     await js('window.lpTest = true'); await click('Ambiente 3D', NV); await click('Entendi'); await wait(1200); await shot('70_ambiente');

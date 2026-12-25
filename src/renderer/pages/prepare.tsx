@@ -7,7 +7,7 @@ import { Thumb } from './space.tsx';
 import { ITEMS } from '../space/view.ts';
 import { ATTRS, capabilities, shapeOf, validatePatch, validateProfile } from '../../shared/profiles.ts';
 import { type Channel, type Fixture, type Mount, type Profile, uid } from '../../shared/types.ts';
-export const importProj = () => attempt(async () => { const id = await api.importProject(); if (id) { set({ projects: await api.projects() }); await openProject(id); toast('Projeto importado.'); } });
+export const importProj = () => attempt(async () => { const id = await api.importProject(); if (id) { const b = await api.boot(); set({ projects: b.projects, profiles: b.profiles }); await openProject(id); toast('Projeto importado.'); } });
 export function Home() {
   const ps = useS(s => s.projects), cur = useS(s => s.project?.id);
   return <div className="home"><div className="hero"><h1>Light Programmer</h1><p>Crie a iluminação no computador e leve para a grandMA2.</p><div className="row"><Btn kind="primary" icon="plus" tip="Cria um projeto vazio e abre o cadastro de aparelhos." onClick={() => createProject()}>Novo projeto</Btn><Btn icon="eye" tip="Abre um show pronto com 14 aparelhos para você explorar." onClick={() => createProject(true)}>Abrir demonstração</Btn><Btn icon="folder" tip="Importa um arquivo .lpproj criado em outro computador." onClick={importProj}>Importar arquivo</Btn></div></div>
