@@ -1,6 +1,6 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import { demo } from './demo.ts';
-import { BUILTIN_PROFILES as P, capabilities, colorValues, toDmx, validatePatch, validateProfile } from '../src/shared/profiles.ts';
+import { BUILTIN_PROFILES as P, capabilities, colorValues, nextPatch, shapeOf, toDmx, validatePatch, validateProfile } from '../src/shared/profiles.ts';
 import { aim, beamEnd, calibrate, NO_CAL } from '../src/shared/geometry.ts';
 import { FX, loopMs, sampleFx, isNative } from '../src/shared/fx.ts';
 import { duration, sampleMotion, simplify, smoothPoints } from '../src/shared/motion.ts';
@@ -83,4 +83,9 @@ test('pacote acusa número repetido, dependência ausente e nomes perigosos', ()
   const lua = Object.entries(k.files).find(([f]) => f.endsWith('.lua'))![1]; assert.ok(!lua.includes('"; Delete'));
   assert.ok(buildPackage(ctx(), { ...EVERYTHING, groups: false }, '2026-01-01T00:00:00Z', '1').issues.some(i => /Depende de Group 101/.test(i.text)));
   const mm = macroLines(ctx(), { id: 'x', maId: 1, name: 'x', steps: [{ id: '1', kind: 'if', text: '$a==1' }] }); assert.equal(mm.errors.length, 1);
+});
+test('biblioteca do 3D: patch sugerido não repete IDs nem endereços', () => {
+  const p = demo(), spot = P.find(x => x.id === 'gen-spot')!, n = nextPatch(p.fixtures, P, spot, 60), all = [...p.fixtures, ...n.map((a, i) => ({ ...p.fixtures[0], id: `n${i}`, name: `n${i}`, profileId: spot.id, ...a }))];
+  assert.deepEqual(validatePatch(all, P), []); assert.ok(new Set(n.map(a => a.universe)).size > 1);
+  assert.equal(shapeOf(spot), 'movspot'); assert.equal(shapeOf({ ...spot, shape: undefined, category: 'Wash' }), 'movwash'); assert.equal(shapeOf(undefined), 'par');
 });

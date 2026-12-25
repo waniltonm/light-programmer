@@ -4,9 +4,17 @@ Programação visual de iluminação para grandMA2, em Windows 10 e 11 (64 bits)
 
 ## Instalar
 
-Baixe `Light-Programmer-Instalador-1.1.0.exe` em [Releases](https://github.com/waniltonm/light-programmer/releases/latest), execute e siga as telas. Não é preciso instalar mais nada. Como o instalador não tem assinatura digital, o Windows pode mostrar "O Windows protegeu o computador": escolha **Mais informações > Executar assim mesmo**.
+Baixe `Light-Programmer-Instalador-1.2.0.exe` em [Releases](https://github.com/waniltonm/light-programmer/releases/latest), execute e siga as telas. Não é preciso instalar mais nada. Como o instalador não tem assinatura digital, o Windows pode mostrar "O Windows protegeu o computador": escolha **Mais informações > Executar assim mesmo**.
 
 Esta versão foi testada com a mesa de treino do programa. Ainda falta validar em uma grandMA2 real ou no onPC: use primeiro um show de laboratório.
+
+## Ambiente 3D
+
+Monta uma versão virtual do local: 101 peças (treliças, palcos, LED, som, banda, móveis, paredes, pessoas) e 12 tipos de luz. Dá para desenhar blocos e paredes no chão, puxar faces para mudar o tamanho, medir, e pendurar luzes nas treliças. O catálogo de peças veio do PalcoLab, projeto do mesmo autor.
+
+## Arquivos da grandMA2
+
+O programa **cria** arquivos para a grandMA2, mas ainda **não abre** shows (`.show.gz`) nem exports em XML dela. Com a mesa conectada, ele só lista o que existe nos pools.
 
 ## Desenvolver
 
@@ -15,7 +23,7 @@ Esta versão foi testada com a mesa de treino do programa. Ainda falta validar e
 | `npm install` | Instala as ferramentas. Se faltar o Electron, rode `node node_modules/electron/install.js` |
 | `npm start` | Compila e abre o programa |
 | `npm test` | Testa motores, comunicação e banco |
-| `npm run test:ui` | Testa as telas no programa real |
+| `npm run test:ui` | Testa as telas e o Ambiente 3D no programa real |
 | `npm run installer` | Gera o instalador em `release` |
 
 Gere o instalador com o projeto em uma pasta de caminho curto, como `C:\lp`. O compilador NSIS não aceita caminhos com mais de 260 caracteres.
@@ -43,5 +51,6 @@ Componentes incluídos no programa:
 |---|---|---|---|
 | [Electron](https://github.com/electron/electron) | OpenJS Foundation e colaboradores | MIT | Base do programa. Inclui Chromium, Node.js, SQLite e FFmpeg, com licenças próprias. |
 | [React](https://github.com/facebook/react) | Meta Platforms e colaboradores | MIT | Constrói as telas. |
+| [three.js](https://github.com/mrdoob/three.js) | mrdoob e colaboradores | MIT | Desenha o Ambiente 3D. |
 
 grandMA2 é marca da MA Lighting. Este programa é independente.

@@ -10,7 +10,7 @@ export interface Channel {
 }
 export interface Profile {
   id: string; maker: string; model: string; mode: string; category: string; description?: string;
-  image?: string; mix?: 'rgb' | 'cmy'; footprint: number; channels: Channel[]; builtin?: boolean;
+  image?: string; /** Desenho 3D usado no ambiente. */ shape?: string; mix?: 'rgb' | 'cmy'; footprint: number; channels: Channel[]; builtin?: boolean;
 }
 export interface Vec3 { x: number; y: number; z: number }
 export interface CalPoint extends Vec3 { pan: number; tilt: number }
@@ -18,7 +18,11 @@ export interface Calibration { panOffset: number; tiltOffset: number; panInvert:
 export interface Fixture {
   id: string; fid: number; name: string; profileId: string; universe: number; address: number;
   pos: Vec3; yaw: number; mount: 'hang' | 'floor'; cal?: Calibration;
+  /** Inclinação de aparelhos sem Pan/Tilt, em graus a partir da vertical. */
+  tilt?: number;
 }
+/** Peça do ambiente 3D: treliça, palco, parede, móvel. Não vai para a mesa. */
+export interface Prop { id: string; name: string; type: string; pos: Vec3; yaw: number; params: Record<string, number>; color?: string; text?: string; image?: string }
 export interface Group { id: string; maId: number; name: string; color: string; fixtureIds: string[] }
 
 export type PresetCategory = 'dimmer' | 'position' | 'gobo' | 'color' | 'beam' | 'focus' | 'all';
@@ -56,10 +60,10 @@ export interface Target { id: string; name: string; color: string; pos: Vec3; fi
 export interface Project {
   id: string; name: string; createdAt: string; updatedAt: string;
   stage: { width: number; depth: number; height: number };
-  fixtures: Fixture[]; groups: Group[]; presets: Preset[]; effects: Effect[]; motions: Motion[]; macros: MacroObj[]; scenes: Scene[]; targets: Target[];
+  fixtures: Fixture[]; groups: Group[]; presets: Preset[]; effects: Effect[]; motions: Motion[]; macros: MacroObj[]; scenes: Scene[]; targets: Target[]; props: Prop[];
 }
-export type Collection = 'fixtures' | 'groups' | 'presets' | 'effects' | 'motions' | 'macros' | 'scenes' | 'targets';
-export const COLLECTIONS: Collection[] = ['fixtures', 'groups', 'presets', 'effects', 'motions', 'macros', 'scenes', 'targets'];
+export type Collection = 'fixtures' | 'groups' | 'presets' | 'effects' | 'motions' | 'macros' | 'scenes' | 'targets' | 'props';
+export const COLLECTIONS: Collection[] = ['fixtures', 'groups', 'presets', 'effects', 'motions', 'macros', 'scenes', 'targets', 'props'];
 
 export type LinkMode = 'sim' | 'test' | 'real';
 export type LinkState = 'offline' | 'connecting' | 'online' | 'reconnecting';
@@ -71,4 +75,4 @@ let n = 0;
 export const uid = (p = 'o') => `${p}_${Date.now().toString(36)}${(n++).toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 export const now = () => new Date().toISOString();
 export const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
-export const newProject = (name: string): Project => ({ id: uid('prj'), name, createdAt: now(), updatedAt: now(), stage: { width: 12, depth: 8, height: 6 }, fixtures: [], groups: [], presets: [], effects: [], motions: [], macros: [], scenes: [], targets: [] });
+export const newProject = (name: string): Project => ({ id: uid('prj'), name, createdAt: now(), updatedAt: now(), stage: { width: 12, depth: 8, height: 6 }, fixtures: [], groups: [], presets: [], effects: [], motions: [], macros: [], scenes: [], targets: [], props: [] });

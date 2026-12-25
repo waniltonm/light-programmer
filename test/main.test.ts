@@ -34,5 +34,7 @@ test('banco: salva, histórico, restaura, backup e importação', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lp-')), s = new Store(path.join(dir, 'a.db')), p = demo(); s.save(p); assert.deepEqual(s.load(p.id)!.scenes, p.scenes); const n = s.history(p.id).length; s.save(p); assert.equal(s.history(p.id).length, n);
   const g = p.groups[0]; p.groups[0] = { ...g, name: 'Novo' }; s.save(p); p.groups.shift(); s.save(p); const h = s.history(p.id); assert.equal(h[0].action, 'excluiu'); assert.equal((s.historyData(h[0].id)!.object as typeof g).name, 'Novo'); assert.equal((s.historyData(h[1].id)!.object as typeof g).name, 'Beams');
   const id = s.importProject(s.exportProject(p.id)); assert.notEqual(id, p.id); assert.equal(s.load(id)!.fixtures.length, 14); assert.throws(() => s.importProject('{}'));
-  const b = s.backup(path.join(dir, 'b')), r = new Store(b); assert.equal(r.projects().length, 2); r.close(); s.close(); fs.rmSync(dir, { recursive: true });
+  // Arquivo da versão 1.1, sem as peças do ambiente 3D.
+  const old = JSON.parse(s.exportProject(p.id)); delete old.project.props; const o = s.load(s.importProject(JSON.stringify(old)))!; assert.deepEqual(o.props, []); assert.equal(o.fixtures.length, 14); assert.equal(s.load(id)!.props.length, p.props.length);
+  const b = s.backup(path.join(dir, 'b')), r = new Store(b); assert.equal(r.projects().length, 3); r.close(); s.close(); fs.rmSync(dir, { recursive: true });
 });

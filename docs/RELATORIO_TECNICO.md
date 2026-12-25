@@ -1,6 +1,6 @@
 # Relatório técnico: viabilidade e arquitetura
 
-Versão 1.1.0, dezembro de 2026.
+Versão 1.2.0, dezembro de 2026.
 
 ## Conclusão
 
@@ -31,7 +31,7 @@ Conferido em 25/12/2026 no GitHub e nos arquivos de cada projeto.
 - **MIT e Apache 2.0** permitem uso comercial. Se algum código for copiado no futuro, é preciso manter o aviso de copyright e a licença. A Apache 2.0 também pede indicar as alterações.
 - **Sem licença informada** não é permissão: por padrão, todos os direitos são do autor. Copiar código desses quatro projetos exige autorização, em uso comercial ou não.
 - Uma comparação automática entre `src` e os oito projetos encontrou só o cabeçalho padrão do XML da MA e duas linhas genéricas de JavaScript.
-- **Componentes incluídos:** Electron e React são MIT. O FFmpeg do Electron é LGPL, em biblioteca separada (`ffmpeg.dll`). Os avisos ficam na pasta de instalação.
+- **Componentes incluídos:** Electron, React e three.js são MIT. O FFmpeg do Electron é LGPL, em biblioteca separada (`ffmpeg.dll`). Os avisos ficam na pasta de instalação.
 
 ## Decisões
 
@@ -42,11 +42,15 @@ Conferido em 25/12/2026 no GitHub e nos arquivos de cada projeto.
 5. **Tracking com geometria real.** A mira usa posição, altura, giro, montagem, limites mecânicos e calibração por pontos medidos.
 6. **SQLite embutido no Electron.** Não há módulo nativo para compilar ou instalar.
 
+7. **Ambiente 3D com three.js.** O catálogo (`src/renderer/space/catalog.ts`) foi portado do PalcoLab a partir da versão publicada em 25/12/2026. As peças são geradas por código, então as medidas podem mudar sem arquivos de modelo. O PalcoLab não tem canais DMX: os 12 tipos de luz usam perfis genéricos, que precisam ser conferidos com o manual do aparelho real.
+8. **Aparelhos são os mesmos em todas as telas.** Mover uma luz no 3D muda a posição usada na mira. O piso do cálculo de mira é a altura zero, mesmo com um palco elevado no ambiente.
+
 ## Módulos
 
 | Pasta | Responsabilidade |
 |---|---|
 | `src/shared` | Motores sem interface: perfis, geometria, efeitos, trajetórias, camadas, comandos e pacote |
+| `src/renderer/space` | Catálogo de peças e motor do Ambiente 3D |
 | `src/main` | Janela, banco, Telnet e mesa de treino |
 | `src/renderer` | Interface e motor em tempo real |
 | `test` | Testes dos motores, da comunicação e da interface |
@@ -79,4 +83,4 @@ Trocar o transporte ou o exportador não exige mudar as telas: elas usam apenas 
 
 ## Fora desta versão
 
-Timecode, MIDI, MSC, Art-Net, OSC, Ableton, REAPER, Myelin Director, tracking por câmera ou sensor, criação de patch e layouts na mesa.
+Timecode, MIDI, MSC, Art-Net, OSC, Ableton, REAPER, Myelin Director, abrir shows ou exports XML da grandMA2, tracking por câmera ou sensor, criação de patch e layouts na mesa.

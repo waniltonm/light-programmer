@@ -1,7 +1,7 @@
 {
   "name": "light-programmer",
   "productName": "Light Programmer",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Programação visual de iluminação para grandMA2",
   "author": "Light Programmer",
   "license": "UNLICENSED",
@@ -13,17 +13,19 @@
     "start": "npm run build && electron .",
     "test": "node scripts/test.mjs",
     "installer": "npm run build && electron-builder --win nsis --x64",
-    "test:ui": "npm run build && electron test/ui.cjs test-output telas && electron test/ui.cjs test-output fluxo"
+    "test:ui": "npm run build && electron test/ui.cjs test-output telas && electron test/ui.cjs test-output fluxo && electron test/ui.cjs test-output espaco"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.188.0",
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "three": "^0.188.0",
     "typescript": "^7.1.2"
   },
   "build": {

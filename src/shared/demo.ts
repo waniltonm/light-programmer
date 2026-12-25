@@ -1,7 +1,8 @@
-import type { Fixture, Project } from './types.ts';
+import type { Fixture, Project, Prop } from './types.ts';
 import { now, uid } from './types.ts';
 import { BUILTIN_PROFILES, colorValues } from './profiles.ts';
 import { aim } from './geometry.ts';
+const prop = (type: string, name: string, x: number, y: number, params: Record<string, number>, yaw = 0): Prop => ({ id: uid('prop'), name, type, pos: { x, y, z: 0 }, yaw, params });
 /** Projeto de exemplo para explorar o programa sem cadastrar nada. */
 export function demoProject(p: Project): Project {
   const mk = (n: number, pid: string, fid: number, name: string, uni: number, foot: number, y: number, z: number, span: number): Fixture[] => Array.from({ length: n }, (_, i) => ({ id: uid('fx'), fid: fid + i, name: `${name} ${i + 1}`, profileId: pid, universe: uni, address: 1 + i * foot, pos: { x: +(-span / 2 + (span * i) / (n - 1)).toFixed(2), y, z }, yaw: 0, mount: 'hang' as const }));
@@ -22,5 +23,10 @@ export function demoProject(p: Project): Project {
     scenes: [{ id: uid('scn'), maId: 101, name: 'Abertura', category: 'Abertura', executor: '', cues: [
       { id: uid('cue'), name: 'Palco azul', fade: 3, delay: 0, trig: 'go', trigTime: 0, items: [{ id: uid('it'), groupId: g1.id, kind: 'preset', refId: full.id }, { id: uid('it'), groupId: g1.id, kind: 'preset', refId: presets[1].id }, { id: uid('it'), groupId: g2.id, kind: 'preset', refId: presets[3].id }] },
       { id: uid('cue'), name: 'Movimento', fade: 1, delay: 0, trig: 'go', trigTime: 0, items: [{ id: uid('it'), groupId: g1.id, kind: 'effect', refId: circle.id }] }] }],
+    props: [
+      prop('trave', 'Trave da frente', 0, 2, { sec: 0.3, w: 11, h: 6.22 }), prop('trave', 'Trave do meio', 0, 6, { sec: 0.3, w: 11, h: 6.25 }), prop('trave', 'Trave do fundo', 0, 7.5, { sec: 0.3, w: 11.8, h: 3.54 }),
+      prop('led', 'Painel de LED', 0, 7.9, { w: 5, h: 2.5, y: 0.5 }), prop('bateria', 'Bateria', 0, 5.6, {}), prop('cantor', 'Cantor', 0, 2.6, {}), prop('teclado', 'Teclado', -3, 4.6, {}), prop('monitor', 'Monitor', 0, 1.2, {}, 180),
+      prop('pastack', 'PA esquerdo', -7, 0.4, {}), prop('pastack', 'PA direito', 7, 0.4, {}), prop('grade', 'Grade', 0, -1.2, {}),
+    ],
   };
 }

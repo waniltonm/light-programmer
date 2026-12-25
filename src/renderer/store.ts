@@ -7,7 +7,7 @@ import { isNative } from '../shared/fx.ts';
 
 declare global { interface Window { lp: Api } }
 export const api = window.lp;
-export type Page = 'home' | 'fixtures' | 'stage' | 'prog' | 'presets' | 'fx' | 'motion' | 'scenes' | 'macros' | 'tracking' | 'desk' | 'export' | 'help' | 'settings' | 'about';
+export type Page = 'home' | 'fixtures' | 'stage' | 'space' | 'prog' | 'presets' | 'fx' | 'motion' | 'scenes' | 'macros' | 'tracking' | 'desk' | 'export' | 'help' | 'settings' | 'about';
 export interface Settings { scale: 'compact' | 'normal' | 'touch'; expert: boolean; welcomed: boolean; seen: string[]; host: string; port: number; user: string; tips: boolean }
 export interface Ask { title: string; text?: string; ok: string; danger?: boolean; input?: string; label?: string; done: (v: string | null) => void }
 export interface State { ready: boolean; page: Page; projects: ProjectRow[]; project: Project | null; profiles: Profile[]; settings: Settings; link: LinkInfo; log: CmdResult[]; sel: string[]; saving: 'saved' | 'pending' | 'error'; toasts: { id: number; kind: 'ok' | 'bad' | 'info'; text: string }[]; ask: Ask | null; version: string; dataDir: string; out: boolean; welcome: boolean; guide: boolean; layers: boolean }
@@ -36,7 +36,7 @@ export function edit(f: (p: Project) => Partial<Project>) { if (!s.project) retu
 type Item<C extends Collection> = Project[C][number];
 export const add = <C extends Collection>(c: C, o: Item<C>) => edit(p => ({ [c]: [...p[c], o] }) as Partial<Project>);
 export const patch = <C extends Collection>(c: C, id: string, v: Partial<Item<C>>) => edit(p => ({ [c]: (p[c] as Item<C>[]).map(o => (o.id === id ? { ...o, ...v } : o)) }) as Partial<Project>);
-const LABEL: Record<Collection, string> = { fixtures: 'aparelho', groups: 'grupo', presets: 'preset', effects: 'efeito', motions: 'movimento', macros: 'macro', scenes: 'cena', targets: 'alvo' };
+const LABEL: Record<Collection, string> = { fixtures: 'aparelho', groups: 'grupo', presets: 'preset', effects: 'efeito', motions: 'movimento', macros: 'macro', scenes: 'cena', targets: 'alvo', props: 'peça' };
 export async function remove(c: Collection, id: string) {
   const o = s.project?.[c].find(x => x.id === id); if (!o) return false;
   if (!(await confirm(`Excluir ${LABEL[c]} "${o.name}"?`, 'Você pode restaurar depois em Ajustes > Histórico.', 'Excluir'))) return false;

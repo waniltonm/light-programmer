@@ -19,4 +19,4 @@ O programa é fornecido no estado em que se encontra, sem garantia de funcioname
 grandMA2 é marca da MA Lighting. Este programa é independente e não tem vínculo com a empresa.
 
 7. Componentes de terceiros
-O programa inclui Electron, Chromium, Node.js, SQLite, FFmpeg e React, cada um com sua própria licença. Os textos ficam na pasta de instalação, e os créditos ficam na tela Sobre.
+O programa inclui Electron, Chromium, Node.js, SQLite, FFmpeg, React e three.js, cada um com sua própria licença. Os textos ficam na pasta de instalação, e os créditos ficam na tela Sobre.

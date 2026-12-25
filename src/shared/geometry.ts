@@ -30,9 +30,11 @@ export function aim(f: Fixture, p: Profile, t: Vec3, prev?: { pan: number; tilt:
   }
   return best;
 }
+/** Direção mecânica em radianos: p gira em torno da vertical, t afasta da vertical. */
+export function beamAngles(f: Fixture, pan: number, tilt: number) { const u = undo(f.cal ?? NO_CAL, pan, tilt); return { p: (u.pan + f.yaw) / D, t: u.tilt / D }; }
 /** Ponto onde o facho toca o piso (ou o fim de um facho de 12 m). */
 export function beamEnd(f: Fixture, pan: number, tilt: number, floor = 0): Vec3 {
-  const u = undo(f.cal ?? NO_CAL, pan, tilt), P = (u.pan + f.yaw) / D, T = u.tilt / D;
+  const { p: P, t: T } = beamAngles(f, pan, tilt);
   const d = { x: Math.sin(T) * Math.sin(P), y: -Math.sin(T) * Math.cos(P), z: f.mount === 'hang' ? -Math.cos(T) : Math.cos(T) };
   const L = d.z < -1e-3 ? Math.min(12, (floor - f.pos.z) / d.z) : 12;
   return { x: f.pos.x + d.x * L, y: f.pos.y + d.y * L, z: f.pos.z + d.z * L };

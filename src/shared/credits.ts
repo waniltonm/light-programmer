@@ -14,5 +14,6 @@ export const CONSULTED: Credit[] = [
 export const INCLUDED: Credit[] = [
   { name: 'Electron', by: 'OpenJS Foundation e colaboradores', url: 'https://github.com/electron/electron', license: 'MIT', thanks: 'Base do programa. Inclui Chromium, Node.js, SQLite e FFmpeg, com licenças próprias.' },
   { name: 'React', by: 'Meta Platforms e colaboradores', url: 'https://github.com/facebook/react', license: 'MIT', thanks: 'Constrói as telas.' },
+  { name: 'three.js', by: 'mrdoob e colaboradores', url: 'https://github.com/mrdoob/three.js', license: 'MIT', thanks: 'Desenha o Ambiente 3D.' },
 ];
 export const LINKS = [...CONSULTED, ...INCLUDED].map(c => c.url);

@@ -69,6 +69,8 @@ export class Store {
   exportProject(id: string): string { const project = this.load(id); if (!project) throw new Error('Projeto não encontrado.'); const used = new Set(project.fixtures.map(f => f.profileId)); return JSON.stringify({ format: 'light-programmer-project/1', project, profiles: this.profiles().filter(p => used.has(p.id) && !p.builtin) }, null, 2); }
   importProject(text: string): string {
     let d: { format?: string; project?: Project; profiles?: Profile[] }; try { d = JSON.parse(text); } catch { throw new Error('O arquivo não é um projeto do Light Programmer.'); }
+    // Projetos de versões anteriores não têm peças do ambiente 3D.
+    if (d.project) d.project.props ??= [];
     if (d.format !== 'light-programmer-project/1' || !d.project || COLLECTIONS.some(c => !Array.isArray(d.project![c]))) throw new Error('O arquivo não é um projeto do Light Programmer.');
     const p = d.project; if (this.db.prepare('SELECT 1 FROM projects WHERE id=?').get(p.id)) { p.id = uid('prj'); p.name += ' (cópia)'; }
     for (const pr of d.profiles ?? []) if (!this.profiles().some(x => x.id === pr.id)) this.saveProfile(pr);
