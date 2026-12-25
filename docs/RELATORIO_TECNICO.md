@@ -1,6 +1,6 @@
 # Relatório técnico: viabilidade e arquitetura
 
-Versão 1.3.2, dezembro de 2026.
+Versão 1.3.3, dezembro de 2026.
 
 ## Conclusão
 

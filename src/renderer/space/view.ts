@@ -215,11 +215,11 @@ export class SpaceView {
 
 /** Miniaturas da biblioteca, desenhadas uma vez a partir do próprio modelo 3D. */
 const thumbs = new Map<string, string>(); let studio: { r: THREE.WebGLRenderer; s: THREE.Scene; c: THREE.PerspectiveCamera } | undefined;
-export function thumb(type: string): string {
-  const old = thumbs.get(type); if (old !== undefined) return old; if (!ITEMS[type]) return '';
+export function thumb(type: string, k = 1): string {
+  const key = `${type}|${k}`, old = thumbs.get(key); if (old !== undefined) return old; if (!ITEMS[type]) return '';
   try {
     if (!studio) { const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }), s = new THREE.Scene(), k = new THREE.DirectionalLight(0xffffff, 3); r.setSize(132, 104, false); k.position.set(2, 3, 4); s.add(new THREE.HemisphereLight(0xffffff, 0xaab4be, 5), k); studio = { r, s, c: new THREE.PerspectiveCamera(30, 132 / 104, 0.01, 500) }; }
     const it = ITEMS[type], g = buildProp({ type, params: paramsOf(type) }, () => {}); if (it.light) { const h = new THREE.Group(), geo = geometryOf(type, paramsOf(type)) as { head: Part[] | null }; if (geo.head) h.add(...meshes(geo.head)); h.position.y = it.light.y; h.rotation.x = 1; g.add(h); }
-    studio.s.add(g); const b = new THREE.Box3().setFromObject(g), c = b.getCenter(new THREE.Vector3()), r = b.getSize(new THREE.Vector3()).length() / 2; studio.c.position.copy(c).add(new THREE.Vector3(0.62, 0.42, 1).normalize().multiplyScalar(r * 3.6)); studio.c.lookAt(c); studio.r.render(studio.s, studio.c); studio.s.remove(g); const u = studio.r.domElement.toDataURL('image/png'); thumbs.set(type, u); return u;
-  } catch { thumbs.set(type, ''); return ''; }
+    studio.r.setSize(132 * k, 104 * k, false); studio.s.add(g); const b = new THREE.Box3().setFromObject(g), c = b.getCenter(new THREE.Vector3()), r = b.getSize(new THREE.Vector3()).length() / 2; studio.c.position.copy(c).add(new THREE.Vector3(0.62, 0.42, 1).normalize().multiplyScalar(r * 3.6)); studio.c.lookAt(c); studio.r.render(studio.s, studio.c); studio.s.remove(g); const u = studio.r.domElement.toDataURL('image/png'); thumbs.set(key, u); return u;
+  } catch { thumbs.set(key, ''); return ''; }
 }
