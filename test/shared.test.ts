@@ -111,6 +111,7 @@ test('respostas reais do onPC 3.9.63.11 são entendidas', () => {
 });
 test('patch, Grand Master e DMX lidos da mesa', async () => {
   const { parsePatch, parseMaster } = await import('../src/shared/ma.ts'), { fromDmx, toDmx } = await import('../src/shared/profiles.ts');
+  { const { parseMount } = await import('../src/shared/ma.ts'); assert.deepEqual(parseMount('  FixId  ChaId\nSubFixture 8 8  -  GS15LRV6 8  3 Giotto Spot 1500 LRV 16 bit  1.225  On  Off  On  Off  Off  0.00  5.50  Off  No  255 255 255  0.30  -3.46  0.96  180.00  0.00  -90.00  No  (30)'), { pos: { x: 0.3, y: -3.46, z: 0.96 }, rot: { x: 180, y: 0, z: -90 }, panInvert: false, tiltInvert: true, panOffset: 0, tiltOffset: 5.5 }); assert.equal(parseMount('Error #14'), null); }
   const p = parsePatch('  Name  FixId  ChaId  FixtureType  Patch\nFixture  1 GS15LRV6 1  1  -  3 Giotto Spot 1500 LRV 16 bit  1.001  No  0.00  0.00  (1)\nFixture 10 X  10  -  3 Giotto  2.289  No  0.00\nFixture 11 Y  11  -  3 Giotto  -  No  0.00');
   assert.deepEqual(p, [{ fid: 1, name: 'GS15LRV6', type: 'Giotto Spot 1500 LRV 16 bit', universe: 1, address: 1 }, { fid: 10, name: 'X', type: 'Giotto', universe: 2, address: 289 }]); assert.equal(parseMaster('SpecialMaster 2.1 Grand  77.65%\nSpecialMaster 2.2 Program Time  0.00%'), 77.65); assert.equal(parseMaster('nada'), null); assert.deepEqual(parsePatch('WARNING, NO OBJECTS FOUND FOR LIST'), []);
   const pan = { attr: 'PAN', name: 'Pan', coarse: 1, fine: 2, from: -265, to: 265, def: 0 }, cy = { attr: 'COLORRGB1', name: 'C', coarse: 3, from: 100, to: 0, def: 100 };

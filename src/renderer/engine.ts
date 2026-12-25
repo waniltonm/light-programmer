@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { LayerStack } from '../shared/layers.ts';
 import { clamp, type Effect, type Fixture, type Motion, type MotionPoint, type Target, type Values, type Vec3 } from '../shared/types.ts';
 import { aim } from '../shared/geometry.ts';
-import { capabilities, clampValues, colorValues, fromDmx } from '../shared/profiles.ts';
+import { channelOf, capabilities, clampValues, colorValues, fromDmx } from '../shared/profiles.ts';
 import { sampleFx } from '../shared/fx.ts';
 import { motionValues, sampleMotion, smoothPoints } from '../shared/motion.ts';
 import { parseMaster, parsePatch, releaseLines, valueLines } from '../shared/ma.ts';
@@ -97,6 +97,11 @@ export function setProg(ids: string[], make: (f: Fixture, i: number, n: number) 
   const fs = byIds(ids); let used = 0;
   fs.forEach((f, i) => { const p = profileOf(f), v = p && make(f, i, fs.length); if (!p || !v) return; const c = clampValues(p, v); if (Object.keys(c).length) { live.set('prog', 'Programador', 1, f.id, c); used++; } });
   bump(); return used;
+}
+/** Leva Pan e Tilt ao centro. Sem seleção, vale para todos que têm movimento. É o mesmo valor aqui e na mesa. */
+export function zero(ids: string[]) {
+  const n = setProg(ids.length ? ids : get().project?.fixtures.map(f => f.id) ?? [], f => { const p = profileOf(f); return channelOf(p, 'PAN') || channelOf(p, 'TILT') ? { PAN: 0, TILT: 0 } : null; });
+  if (!n) toast('Nenhum aparelho com Pan e Tilt.', 'bad'); else toast(`${n} ${n === 1 ? 'aparelho' : 'aparelhos'} no ponto zero${canSend() ? ', aqui e na mesa' : '. Para mover também na mesa, ligue a Saída ao vivo'}.`, canSend() ? 'ok' : 'info');
 }
 export const progValues = (id: string): Values => live.layers.get('prog')?.values.get(id) ?? {};
 /** Intensidade total enquanto o botão estiver apertado. */

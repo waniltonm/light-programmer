@@ -11,9 +11,11 @@ import { ShowLab } from './shows.ts';
 import { slug } from '../shared/exporter.ts';
 
 if (process.env.LP_DATA) app.setPath('userData', process.env.LP_DATA);
-if (!app.requestSingleInstanceLock()) app.quit(); else void app.whenReady().then(start);
-let win: BrowserWindow | undefined, dirty = false;
-app.on('second-instance', () => { if (win?.isMinimized()) win.restore(); win?.focus(); });
+// O instalador abre o programa com este argumento para pedir que ele salve e encerre sem perguntar.
+const QUIT = '--encerrar';
+if (!app.requestSingleInstanceLock() || process.argv.includes(QUIT)) app.quit(); else void app.whenReady().then(start);
+let win: BrowserWindow | undefined, finish: ((force?: boolean) => void) | undefined;
+app.on('second-instance', (_e, argv) => { if (argv.includes(QUIT)) return finish?.(); if (win?.isMinimized()) win.restore(); win?.focus(); });
 
 function start() {
   Menu.setApplicationMenu(null);
@@ -65,19 +67,27 @@ function start() {
     fullscreen: async () => { win?.setFullScreen(!win.isFullScreen()); },
   };
   for (const [k, f] of Object.entries(h)) ipcMain.handle(k, (_e, ...a) => (f as (...x: unknown[]) => unknown)(...a));
-  ipcMain.on('stream', (_e, l: string[]) => link.stream(l)); ipcMain.on('dirty', (_e, d: boolean) => { dirty = d; });
+  ipcMain.on('stream', (_e, l: string[]) => link.stream(l));
 
   win = new BrowserWindow({ width: 1440, height: 900, minWidth: 1024, minHeight: 680, show: false, backgroundColor: '#111315', title: 'Light Programmer', icon: path.join(__dirname, 'icon.png'), webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false, backgroundThrottling: false } });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); win.webContents.on('will-navigate', e => e.preventDefault());
   win.webContents.session.setPermissionRequestHandler((_w, _p, cb) => cb(false));
   win.once('ready-to-show', () => { if (!process.env.LP_HIDDEN) { win!.maximize(); win!.show(); } });
-  let closing = false;
+  let closing = false, ended = false, ui = false, wait: ReturnType<typeof setTimeout> | undefined;
+  const end = () => { ended = true; link.disconnect(); trainer?.close(); try { store.close(); } catch { /* já fechado */ } win?.destroy(); };
+  // A interface salva o que falta e libera o controle externo antes de sair.
+  finish = force => { if (closing) return; closing = true; clearTimeout(wait); if (!ui) return end(); wait = setTimeout(end, 6000); emit('flush', !!force); };
+  const front = () => { if (win?.isMinimized()) win.restore(); win?.focus(); };
+  ipcMain.on('ready', () => { ui = true; }); ipcMain.on('flushed', () => { if (!closing || ended) return; clearTimeout(wait); end(); });
+  ipcMain.on('closing', (_e, v: 'asked' | 'ok' | 'force' | 'failed') => { if (v === 'asked') clearTimeout(wait); else if (v === 'failed') { clearTimeout(wait); closing = false; front(); } else finish!(v === 'force'); });
   win.on('close', e => {
-    if (closing) return; e.preventDefault(); closing = true;
-    const end = () => { link.disconnect(); trainer?.close(); try { store.close(); } catch { /* já fechado */ } win?.destroy(); };
-    // A interface salva o que falta e libera o controle externo antes de sair.
-    const t = setTimeout(end, 6000); ipcMain.once('flushed', () => { clearTimeout(t); end(); }); emit('flush', dirty);
+    if (ended) return; e.preventDefault(); if (closing) return; if (!ui || win!.webContents.isCrashed()) return end();
+    front(); clearTimeout(wait); emit('askclose');
+    // Se a interface não responder, o aviso vem do Windows.
+    wait = setTimeout(() => { if (!closing && dialog.showMessageBoxSync(win!, { type: 'warning', title: 'Light Programmer', message: 'O programa não está respondendo. Fechar mesmo assim?', detail: 'A última alteração pode não ter sido salva.', buttons: ['Continuar no programa', 'Fechar'], defaultId: 0, cancelId: 0, noLink: true }) === 1) end(); }, 3000);
   });
+  // Desligar ou reiniciar o Windows não espera resposta: guarda na hora.
+  win.on('query-session-end', () => emit('savenow'));
   app.on('window-all-closed', () => app.quit());
   void win.loadFile(path.join(__dirname, 'index.html'));
 }

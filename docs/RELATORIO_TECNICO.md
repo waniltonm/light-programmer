@@ -1,6 +1,6 @@
 # Relatório técnico: viabilidade e arquitetura
 
-Versão 1.6.0, dezembro de 2026.
+Versão 1.6.1, dezembro de 2026.
 
 ## Conclusão
 
@@ -115,3 +115,10 @@ A conversão de shows tem relatório próprio: [SHOWFILES.md](SHOWFILES.md).
 ## Fora desta versão
 
 Timecode, MIDI, MSC, Art-Net, OSC, Ableton, REAPER, Myelin Director, tracking por câmera ou sensor, criação de patch e layouts na mesa.
+
+### Fechamento, atualização e montagem (1.6.1)
+
+- Fechar pede confirmação. O projeto, a tela, a seleção e os valores do programador voltam ao abrir. Se o projeto não puder ser salvo, o programa não fecha sem nova confirmação.
+- O instalador mostra a versão instalada e a nova. Com o programa aberto, ele pede o encerramento com `--encerrar`, que salva e libera os aparelhos. Versões até a 1.6.0 recebem o fechamento da janela. Encerrar à força só com confirmação.
+- Comparar montagem lê `List Fixture N.1` e compara a posição do Stage com a do projeto. A rotação é mostrada, mas não é convertida: o sentido da rotação zero no Stage não foi confirmado.
+- Ponto zero envia Pan 0 e Tilt 0.

@@ -1,4 +1,4 @@
-import type { Effect, Fixture, Group, MacroObj, Motion, Preset, Profile, Project, Scene, Values } from './types.ts';
+import type { Effect, Fixture, Group, MacroObj, Motion, Preset, Profile, Project, Scene, Values, Vec3 } from './types.ts';
 import { PRESET_POOL } from './types.ts';
 import { capabilities } from './profiles.ts';
 import { FX, isNative, loopMs, periodMs, phaseSpan, sampleFx } from './fx.ts';
@@ -185,6 +185,12 @@ export function parsePatch(reply: string): DeskFixture[] {
     const [u, a] = c[k].split('.').map(Number); if (u >= 1 && a >= 1 && a <= 512) out.push({ fid: +m[1], name: c[0].replace(/\s+\d+$/, ''), type: c[k - 1].replace(/^\d+\s+/, ''), universe: u, address: a });
   }
   return out;
+}
+export interface DeskMount { pos: Vec3; rot: Vec3; panInvert: boolean; tiltInvert: boolean; panOffset: number; tiltOffset: number }
+/** Montagem do aparelho no Stage da mesa, na resposta de "List Fixture 1.1". */
+export function parseMount(reply: string): DeskMount | null {
+  const N = '(-?[\\d.]+)', F = '(On|Off)', m = new RegExp(`SubFixture\\s.*?\\s\\d{1,3}\\.\\d{3}\\s+${F}\\s+${F}\\s+${F}\\s+${F}\\s+${F}\\s+${N}\\s+${N}\\s+${F}\\s+\\S+\\s+\\d+ \\d+ \\d+\\s+${N}\\s+${N}\\s+${N}\\s+${N}\\s+${N}\\s+${N}`).exec(reply); if (!m) return null;
+  const n = (i: number) => +m[i]; return { pos: { x: n(9), y: n(10), z: n(11) }, rot: { x: n(12), y: n(13), z: n(14) }, panInvert: m[2] === 'On', tiltInvert: m[3] === 'On', panOffset: n(6), tiltOffset: n(7) };
 }
 /** Grand Master em %, na resposta de "List SpecialMaster 2.1". */
 export const parseMaster = (reply: string): number | null => { const m = /SpecialMaster\s+2\.1\s.*?([\d.]+)%/i.exec(reply); return m ? +m[1] : null; };

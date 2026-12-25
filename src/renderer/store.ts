@@ -8,10 +8,10 @@ import { isNative } from '../shared/fx.ts';
 declare global { interface Window { lp: Api } }
 export const api = window.lp;
 export type Page = 'home' | 'fixtures' | 'stage' | 'space' | 'prog' | 'presets' | 'fx' | 'motion' | 'scenes' | 'macros' | 'desk' | 'export' | 'shows' | 'help' | 'settings' | 'about';
-export interface Settings { scale: 'compact' | 'normal' | 'touch'; expert: boolean; welcomed: boolean; seen: string[]; host: string; port: number; user: string; tips: boolean; ctl: { layout: 'padrao' | 'mesa'; dock: 'side' | 'bottom'; viz: '2d' | '3d' } }
+export interface Settings { scale: 'compact' | 'normal' | 'touch'; expert: boolean; welcomed: boolean; seen: string[]; host: string; port: number; user: string; tips: boolean; lastVersion: string; ctl: { layout: 'padrao' | 'mesa'; dock: 'side' | 'bottom'; viz: '2d' | '3d' } }
 export interface Ask { title: string; text?: string; ok: string; danger?: boolean; input?: string; label?: string; done: (v: string | null) => void }
-export interface State { ready: boolean; page: Page; projects: ProjectRow[]; project: Project | null; profiles: Profile[]; settings: Settings; link: LinkInfo; log: CmdResult[]; sel: string[]; saving: 'saved' | 'pending' | 'error'; toasts: { id: number; kind: 'ok' | 'bad' | 'info'; text: string }[]; ask: Ask | null; version: string; dataDir: string; out: boolean; desk: boolean; welcome: boolean; guide: boolean; layers: boolean }
-let s: State = { ready: false, page: 'home', projects: [], project: null, profiles: [], settings: { scale: 'normal', expert: false, welcomed: false, seen: [], host: '127.0.0.1', port: 30000, user: 'administrator', tips: true, ctl: { layout: 'padrao', dock: 'side', viz: '2d' } }, link: { state: 'offline', host: '', port: 0, user: '', loginVerified: false, mode: 'sim', streamErrors: 0 }, log: [], sel: [], saving: 'saved', toasts: [], ask: null, version: '', dataDir: '', out: false, desk: false, welcome: false, guide: false, layers: false };
+export interface State { ready: boolean; page: Page; projects: ProjectRow[]; project: Project | null; profiles: Profile[]; settings: Settings; link: LinkInfo; log: CmdResult[]; sel: string[]; saving: 'saved' | 'pending' | 'error'; toasts: { id: number; kind: 'ok' | 'bad' | 'info'; text: string }[]; ask: Ask | null; version: string; dataDir: string; out: boolean; desk: boolean; welcome: boolean; guide: boolean; layers: boolean; closing: '' | 'ask' | 'failed'; news: boolean }
+let s: State = { ready: false, page: 'home', projects: [], project: null, profiles: [], settings: { scale: 'normal', expert: false, welcomed: false, seen: [], host: '127.0.0.1', port: 30000, user: 'administrator', tips: true, lastVersion: '', ctl: { layout: 'padrao', dock: 'side', viz: '2d' } }, link: { state: 'offline', host: '', port: 0, user: '', loginVerified: false, mode: 'sim', streamErrors: 0 }, log: [], sel: [], saving: 'saved', toasts: [], ask: null, version: '', dataDir: '', out: false, desk: false, welcome: false, guide: false, layers: false, closing: '', news: false };
 const subs = new Set<() => void>();
 export const get = () => s;
 export const set = (p: Partial<State>) => { s = { ...s, ...p }; subs.forEach(f => f()); };
@@ -28,11 +28,15 @@ export const confirm = async (title: string, text: string, ok: string, danger = 
 export const setSetting = <K extends keyof Settings>(k: K, v: Settings[K]) => { set({ settings: { ...s.settings, [k]: v } }); void attempt(() => api.setSetting(k, v)); };
 
 let timer: ReturnType<typeof setTimeout> | undefined;
-export async function saveNow() {
-  clearTimeout(timer); const p = s.project; if (!p || s.saving === 'saved') return;
-  try { await api.save(p); if (s.project === p) { set({ saving: 'saved' }); api.dirty(false); } } catch (e) { set({ saving: 'error' }); toast(`Não foi possível salvar: ${(e as Error).message}`, 'bad'); }
+export async function saveNow(): Promise<boolean> {
+  clearTimeout(timer); const p = s.project; if (!p || s.saving === 'saved') return true;
+  try { await api.save(p); if (s.project === p) { set({ saving: 'saved' }); } } catch (e) { set({ saving: 'error' }); toast(`Não foi possível salvar: ${(e as Error).message}`, 'bad'); return false; }
+  // Uma edição feita durante a gravação também precisa entrar.
+  return s.project === p || saveNow();
 }
-export function edit(f: (p: Project) => Partial<Project>) { if (!s.project) return; set({ project: { ...s.project, ...f(s.project), updatedAt: now() }, saving: 'pending' }); api.dirty(true); clearTimeout(timer); timer = setTimeout(saveNow, 500); }
+/** Trabalho em andamento que precisa ser concluído antes de fechar, como uma gravação. */
+export const pending: { stop?: () => void } = {};
+export function edit(f: (p: Project) => Partial<Project>) { if (!s.project) return; set({ project: { ...s.project, ...f(s.project), updatedAt: now() }, saving: 'pending' }); clearTimeout(timer); timer = setTimeout(saveNow, 500); }
 type Item<C extends Collection> = Project[C][number];
 export const add = <C extends Collection>(c: C, o: Item<C>) => edit(p => ({ [c]: [...p[c], o] }) as Partial<Project>);
 export const patch = <C extends Collection>(c: C, id: string, v: Partial<Item<C>>) => edit(p => ({ [c]: (p[c] as Item<C>[]).map(o => (o.id === id ? { ...o, ...v } : o)) }) as Partial<Project>);
