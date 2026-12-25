@@ -308,7 +308,7 @@ function summary(i) {
   if (i.type === 'publico') return `${e.n} pessoas`;
   let s = ['w', 's', 'len', 'd', 'h'].filter((a) => t.params[a]).map((a) => n(e[a]));
   return (
-    (e.sec ? { 0.15: 'Q15', 0.25: 'Q25', 0.3: 'Q30', 0.5: 'Q50' }[e.sec] + ' ' : '') +
+    (e.sec ? { 0.15: 'Q15', 0.2: 'Q20', 0.25: 'Q25', 0.3: 'Q30', 0.5: 'Q50' }[e.sec] + ' ' : '') +
     (s.length ? s.join(' × ') + ' m' : t.params.n ? `${e.n} un.` : e.pol ? `${e.pol}"` : e.kva ? `${e.kva} kVA` : '')
   );
 }
@@ -376,6 +376,7 @@ let PI,
   (choice = (i, e, t) => ({ label: i, def: e, options: t })),
   (TRUSS_SECTION = choice('Perfil', 0.3, [
     [0.15, 'Q15'],
+    [0.2, 'Q20'],
     [0.25, 'Q25'],
     [0.3, 'Q30'],
     [0.5, 'Q50'],
@@ -425,30 +426,50 @@ let PI,
   (speaker = (i, e, t, n, s = 0, r = 0, a = 0) => {
     (i.box(mat('matte*', 2303015), e, t, n, s, r, a), i.box(mat('metal', 3487547), e * 0.94, t * 0.94, 0.012, s, r + t * 0.03, a + n / 2 + 0.004));
   }));
-item('trelica', 'estruturas', 'Treliça', {
-  params: { sec: TRUSS_SECTION, len: size('Comprimento', 3, 0.5, 20) },
-  kg: (i) => i.len * i.sec * 22,
-  tag: 'truss box q15 q30 q50 trave',
-  build: (i, e) => i.truss([-e.len / 2, e.sec / 2, 0], [e.len / 2, e.sec / 2, 0], e.sec),
-  mounts: (i) => [
-    [
-      [-i.len / 2, 0, 0],
-      [i.len / 2, 0, 0],
-    ],
-  ],
-});
-item('torre', 'estruturas', 'Torre de treliça', {
-  params: { sec: TRUSS_SECTION, h: size('Altura', 4, 1, 15) },
+/* Box truss reto. O lado é a medida nominal do perfil: Q20 tem 20 cm, Q30 tem 30 cm, Q50 tem 50 cm.
+ * "trelica" é o nome antigo: continua abrindo projetos salvos, mas saiu da biblioteca. */
+for (let [id, name, sec] of [
+  ['q20', 'Box truss Q20', 0.2],
+  ['q30', 'Box truss Q30', 0.3],
+  ['q50', 'Box truss Q50', 0.5],
+  ['trelica', 'Treliça', 0.3],
+])
+  item(id, 'estruturas', name, {
+    params: { sec: { ...TRUSS_SECTION, def: sec }, len: size('Comprimento', 3, 0.5, 30, 0.1), ang: size('Subida', 0, 0, 90, 5, '°') },
+    kg: (i) => i.len * i.sec * 22,
+    tag: 'truss boxtruss treliça q15 q20 q25 q30 q50 trave',
+    hidden: id === 'trelica',
+    build: (i, e) => {
+      let a = (e.ang * PI) / 180,
+        x = (Math.cos(a) * e.len) / 2,
+        y = e.sec / 2;
+      i.truss([-x, e.ang > 85 ? 0 : y, 0], [x, (e.ang > 85 ? 0 : y) + Math.sin(a) * e.len, 0], e.sec);
+    },
+    mounts: (i) => {
+      let a = (i.ang * PI) / 180,
+        x = (Math.cos(a) * i.len) / 2;
+      return i.ang > 60
+        ? []
+        : [
+            [
+              [-x, 0, 0],
+              [x, Math.sin(a) * i.len, 0],
+            ],
+          ];
+    },
+  });
+item('torre', 'estruturas', 'Torre de box truss', {
+  params: { sec: TRUSS_SECTION, h: size('Altura', 4, 0.5, 15, 0.1) },
   kg: (i) => 15 + i.h * i.sec * 22,
-  tag: 'truss coluna',
+  tag: 'boxtruss treliça coluna q20 q30 q50',
   build: (i, e) => {
     (trussBase(i, 0, 0, e.sec), i.truss([0, 0.04, 0], [0, e.h, 0], e.sec));
   },
 });
 item('trave', 'estruturas', 'Trave (portal)', {
-  params: { sec: TRUSS_SECTION, w: size('Largura', 6, 1, 24), h: size('Altura', 4, 2, 12) },
+  params: { sec: TRUSS_SECTION, w: size('Largura', 6, 1, 30, 0.1), h: size('Altura', 4, 1, 15, 0.1) },
   kg: (i) => 30 + (i.w + 2 * i.h) * i.sec * 22,
-  tag: 'truss gol portico',
+  tag: 'boxtruss treliça gol portico q20 q30 q50',
   build: (i, e) => {
     let t = e.w / 2 - e.sec / 2;
     for (let n of [-1, 1]) (trussBase(i, n * t, 0, e.sec), i.truss([n * t, 0.04, 0], [n * t, e.h, 0], e.sec));
@@ -461,16 +482,16 @@ item('trave', 'estruturas', 'Trave (portal)', {
     ],
   ],
 });
-item('grid', 'estruturas', 'Grid de treliça', {
+item('grid', 'estruturas', 'Grid de box truss', {
   params: {
     sec: TRUSS_SECTION,
-    w: size('Largura', 8, 2, 30),
-    d: size('Profundidade', 6, 2, 24),
-    h: size('Altura', 5, 2, 14),
+    w: size('Largura', 8, 2, 40, 0.1),
+    d: size('Profundidade', 6, 2, 30, 0.1),
+    h: size('Altura', 5, 2, 15, 0.1),
     mid: count('Vigas internas', 1, 0, 6),
   },
   kg: (i) => 60 + (i.w * (2 + i.mid) + i.d * 2 + i.h * 4) * i.sec * 22,
-  tag: 'truss box ground support',
+  tag: 'boxtruss treliça ground support q20 q30 q50',
   build: (i, e) => {
     let t = e.w / 2 - e.sec / 2,
       n = e.d / 2 - e.sec / 2,
@@ -555,7 +576,7 @@ item('cobertura', 'estruturas', 'Cobertura duas águas', {
     ]);
   },
 });
-item('cubo', 'estruturas', 'Cubo de canto', {
+item('cubo', 'estruturas', 'Cubo de box truss', {
   params: { sec: TRUSS_SECTION },
   kg: 7,
   build: (i, e) => {
@@ -567,7 +588,7 @@ item('cubo', 'estruturas', 'Cubo de canto', {
           i.bar(ALU, [n, t + s + 0.02, -t], [n, t + s + 0.02, t], 0.022));
   },
 });
-item('arco', 'estruturas', 'Arco de treliça', {
+item('arco', 'estruturas', 'Arco de box truss', {
   params: { w: size('Diâmetro', 5, 2, 14) },
   kg: (i) => i.w * 11,
   tag: 'portal circular',
@@ -698,7 +719,7 @@ item('elevador', 'estruturas', 'Elevador de carga', {
     (i.box(ALU, 0.22, e.h * 0.5, 0.14, 0, 0.2, 0), i.box(mat('metal', 12830925), 0.16, e.h - 0.3, 0.1, 0, 0.2, 0.03));
   },
 });
-deckParams = (i, e, t) => ({ w: size('Largura', i, 1, 40), d: size('Profundidade', e, 0.5, 30), h: size('Altura', t, 0.1, 4, 0.1) });
+deckParams = (i, e, t) => ({ w: size('Largura', i, 1, 40, 0.1), d: size('Profundidade', e, 0.5, 30, 0.1), h: size('Altura', t, 0.1, 4, 0.1) });
 item('palco', 'palco', 'Palco modular', {
   params: {
     ...deckParams(8, 6, 1),

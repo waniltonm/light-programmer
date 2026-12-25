@@ -1,0 +1,37 @@
+import { useState } from 'react';
+import type { Project, Vec3 } from '../../shared/types.ts';
+import { ITEMS, paramsOf } from '../space/view.ts';
+import { Btn, Check, Modal, Num, Pick } from '../ui.tsx';
+
+const num = (n: number) => String(Math.round(n * 100) / 100).replace('.', ',');
+/** Campos de medida de uma peça, iguais no painel e na montagem por medidas. */
+export function Sizes({ type, params, set }: { type: string; params: Record<string, number>; set: (p: Record<string, number>) => void }) {
+  return <>{Object.entries(ITEMS[type].params).map(([k, s]) => s.options ? <Pick key={k} label={s.label} tip={`Muda ${s.label.toLowerCase()} da peça.`} value={String(params[k] ?? s.def)} opts={s.options.map(([v, l]) => [String(v), l])} set={v => set({ ...params, [k]: +v })} /> : <Num key={k} label={s.label} unit={s.unit || undefined} tip={`${s.label} da peça, de ${num(s.min!)} a ${num(s.max!)}.`} min={s.min} max={s.max} step={s.step} value={params[k] ?? s.def} set={v => set({ ...params, [k]: v })} />)}</>;
+}
+type Pick2 = { props: Project['props']; fixtures: Project['fixtures'] };
+export interface Row { type: string; params: Record<string, number>; pos: Vec3; yaw: number }
+const TYPES = ['palco', 'praticavel', 'passarela', 'escada', 'parede', 'laje', 'coluna', 'q20', 'q30', 'q50', 'torre', 'trave', 'grid', 'cubo', 'arco', 'cortina', 'lona', 'led', 'telaproj', 'bloco'];
+const row = (type: string, x: number, y: number, params: Record<string, number> = {}, yaw = 0, z = 0): Row => ({ type, params: { ...paramsOf(type), ...params }, pos: { x: +x.toFixed(2), y: +y.toFixed(2), z: +z.toFixed(2) }, yaw });
+/** Palco de w por d com paredes em volta e, se pedido, um grid de box truss por fora. A frente fica em Y = 0. */
+export function room(w: number, d: number, stage: number, wall: number, sec: number, top: number): Row[] {
+  const t = 0.12, out: Row[] = []; if (stage > 0) out.push(row('palco', 0, d / 2, { w, d, h: stage }));
+  const gap = sec ? sec : 0, W = w + 2 * gap; if (wall > 0) out.push(row('parede', 0, d + gap + t / 2, { w: W + 2 * t, h: wall, t }), row('parede', -W / 2 - t / 2, (d + gap) / 2, { w: d + gap, h: wall, t }, 90), row('parede', W / 2 + t / 2, (d + gap) / 2, { w: d + gap, h: wall, t }, 90));
+  if (sec) out.push(row('grid', 0, d / 2, { sec, w: W, d: d + 2 * gap, h: top, mid: 1 })); return out;
+}
+const over = (p: Vec3, r: Row) => Math.abs(p.x - r.pos.x) <= r.params.w / 2 && Math.abs(p.y - r.pos.y) <= r.params.d / 2;
+/** Palcos novos levantam o que já estava no chão embaixo deles: pessoas, banda e aparelhos no piso. Estruturas e paredes ficam onde estão. */
+export function lift(p: Project, rows: Row[]): Pick2 {
+  const decks = rows.filter(r => ['palco', 'praticavel'].includes(r.type) && r.yaw % 180 === 0 && r.pos.z < 0.01), up = (q: Vec3) => Math.max(0, ...decks.filter(r => over(q, r)).map(r => r.params.h)), fixed = ['estruturas', 'palco', 'construcao', 'video']; const go = <T extends { pos: Vec3 }>(o: T, h: number): T => (h ? { ...o, pos: { ...o.pos, z: +(o.pos.z + h).toFixed(2) } } : o);
+  return { props: p.props.map(o => (o.pos.z < 0.05 && ITEMS[o.type] && !fixed.includes(ITEMS[o.type].cat) ? go(o, up(o.pos)) : o)), fixtures: p.fixtures.map(f => (f.mount === 'floor' && f.pos.z < 0.8 ? go(f, up(f.pos)) : f)) };
+}
+/** Monta o cenário digitando as medidas, sem desenhar. */
+export function Build({ close, create }: { close: () => void; create: (rows: Row[], raise: boolean) => void }) {
+  const [rows, setRows] = useState<Row[]>([]), [raise, setRaise] = useState(true), [q, setQ] = useState({ w: 10, d: 8, stage: 1, wall: 5, sec: '0.3', top: 6 }), up = (i: number, v: Partial<Row>) => setRows(r => r.map((x, j) => (j === i ? { ...x, ...v } : x)));
+  return <Modal wide title="Montar por medidas" close={close}><p className="muted">Digite as medidas do local e gere as peças, ou adicione uma a uma. X é a distância do centro, Y é a distância da frente do palco para o fundo, e Elevação é a altura da base. A posição é a do meio da peça.</p>
+    <div className="grid4"><Num label="Largura" unit="m" tip="Largura do palco." min={1} max={38} step={0.1} value={q.w} set={w => setQ({ ...q, w })} /><Num label="Profundidade" unit="m" tip="Profundidade do palco, da frente ao fundo." min={1} max={28} step={0.1} value={q.d} set={d => setQ({ ...q, d })} /><Num label="Altura do palco" unit="m" tip="Altura do tablado. Zero deixa sem palco." min={0} max={4} step={0.1} value={q.stage} set={stage => setQ({ ...q, stage })} /><Num label="Altura das paredes" unit="m" tip="Altura das paredes do fundo e dos lados. Zero deixa sem paredes." min={0} max={12} step={0.1} value={q.wall} set={wall => setQ({ ...q, wall })} />
+      <Pick label="Box truss em volta" tip="Grid de box truss com quatro torres em volta do palco." value={q.sec} opts={[['0', 'Sem box truss'], ['0.2', 'Q20'], ['0.3', 'Q30'], ['0.5', 'Q50']]} set={sec => setQ({ ...q, sec })} /><Num label="Altura do box truss" unit="m" tip="Altura total do grid, do chão até o topo." min={2} max={15} step={0.1} value={q.top} set={top => setQ({ ...q, top })} /><Btn icon="cube" tip="Põe na lista o palco, as paredes e o box truss com estas medidas. Nada é criado ainda." onClick={() => setRows(r => [...r, ...room(q.w, q.d, q.stage, q.wall, +q.sec, q.top)])}>Gerar peças</Btn></div>
+    <div className="parts">{rows.map((r, i) => <fieldset key={i}><legend>{i + 1}. {ITEMS[r.type].name}</legend><div className="grid4"><Pick label="Peça" tip="Tipo da peça." value={r.type} opts={TYPES.map(t => [t, ITEMS[t].name])} set={type => up(i, { type, params: paramsOf(type) })} /><Sizes type={r.type} params={r.params} set={params => up(i, { params })} />
+      <Num label="X" unit="m" tip="Posição do meio da peça para os lados. Zero é o centro." step={0.1} value={r.pos.x} set={x => up(i, { pos: { ...r.pos, x } })} /><Num label="Y" unit="m" tip="Distância da frente do palco até o meio da peça. Negativo fica na plateia." step={0.1} value={r.pos.y} set={y => up(i, { pos: { ...r.pos, y } })} /><Num label="Elevação" unit="m" tip="Altura da base da peça." min={0} max={60} step={0.1} value={r.pos.z} set={z => up(i, { pos: { ...r.pos, z } })} /><Num label="Giro" unit="°" tip="Giro em torno da vertical. Com 90°, a peça fica de lado para a plateia." min={-360} max={360} step={5} value={r.yaw} set={yaw => up(i, { yaw })} /></div>
+      <div className="row"><Btn icon="copy" kind="quiet" tip="Repete esta peça na lista." onClick={() => setRows(x => [...x.slice(0, i + 1), structuredClone(r), ...x.slice(i + 1)])}>Repetir</Btn><Btn icon="trash" kind="quiet" tip="Tira esta peça da lista." onClick={() => setRows(x => x.filter((_, j) => j !== i))}>Tirar</Btn></div></fieldset>)}</div>
+    <div className="row foot"><Btn icon="plus" tip="Adiciona uma peça à lista para você digitar as medidas." onClick={() => setRows(r => [...r, row('q30', 0, 0)])}>Adicionar peça</Btn><Check label="Subir para o palco o que já está no chão" tip="Coloca em cima do palco novo as pessoas, a banda e os aparelhos no piso que ficariam dentro dele." on={raise} set={setRaise} /><i className="gap" /><Btn tip="Fecha sem criar nada." onClick={close}>Cancelar</Btn><Btn kind="primary" tip="Cria no ambiente todas as peças da lista. Dá para desfazer." disabled={!rows.length} why="Gere ou adicione uma peça primeiro." onClick={() => create(rows, raise)}>{`Criar ${rows.length} ${rows.length === 1 ? 'peça' : 'peças'}`}</Btn></div></Modal>;
+}

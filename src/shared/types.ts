@@ -15,10 +15,13 @@ export interface Profile {
 export interface Vec3 { x: number; y: number; z: number }
 export interface CalPoint extends Vec3 { pan: number; tilt: number }
 export interface Calibration { panOffset: number; tiltOffset: number; panInvert: boolean; tiltInvert: boolean; points: CalPoint[]; error?: number }
+export type Mount = 'hang' | 'floor' | 'wall';
 export interface Fixture {
   id: string; fid: number; name: string; profileId: string; universe: number; address: number;
-  pos: Vec3; yaw: number; mount: 'hang' | 'floor'; cal?: Calibration;
-  /** Inclinação de aparelhos sem Pan/Tilt, em graus a partir da vertical. */
+  pos: Vec3; yaw: number; mount: Mount; cal?: Calibration;
+  /** Inclinação da base em graus. Zero é a montagem normal; positivo leva o facho para a frente do aparelho. */
+  lean?: number;
+  /** Inclinação de aparelhos sem Pan/Tilt, em graus a partir do eixo da base. */
   tilt?: number;
 }
 /** Peça do ambiente 3D: treliça, palco, parede, móvel. Não vai para a mesa. */

@@ -1,6 +1,6 @@
 # Relatório técnico: viabilidade e arquitetura
 
-Versão 1.3.3, dezembro de 2026.
+Versão 1.4.0, dezembro de 2026.
 
 ## Conclusão
 
@@ -39,7 +39,7 @@ Conferido em 25/12/2026 no GitHub e nos arquivos de cada projeto.
 2. **Uma fila Telnet com resposta por comando.** Sem resposta, o resultado é "sem confirmação", nunca sucesso. Um comando interrompido por queda de rede não é reenviado.
 3. **Efeito nativo só quando é fiel.** Círculo, Oito, Varredura, Diagonal e Onda viram efeitos. Os demais viram sequence com passos no tempo certo.
 4. **Tracking por camadas.** O programa envia apenas os atributos que controla. A liberação usa `Off Attribute` nos aparelhos afetados.
-5. **Tracking com geometria real.** A mira usa posição, altura, giro, montagem, limites mecânicos e calibração por pontos medidos.
+5. **Tracking com geometria real.** A mira usa posição, altura, giro, montagem (pendurado, piso ou parede), inclinação da base, limites mecânicos e calibração por pontos medidos.
 6. **SQLite embutido no Electron.** Não há módulo nativo para compilar ou instalar.
 
 7. **Ambiente 3D com three.js.** O catálogo (`src/renderer/space/catalog.ts`) foi portado do PalcoLab a partir da versão publicada em 25/12/2026. As peças são geradas por código, então as medidas podem mudar sem arquivos de modelo. O PalcoLab não tem canais DMX: os 12 tipos de luz usam perfis genéricos, que precisam ser conferidos com o manual do aparelho real.

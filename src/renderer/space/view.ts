@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import type { Fixture, Profile, Project, Prop, Values, Vec3 } from '../../shared/types.ts';
-import { beamAngles } from '../../shared/geometry.ts';
+import { baseOf, beamAngles, restTilt } from '../../shared/geometry.ts';
 import { channelOf, shapeOf } from '../../shared/profiles.ts';
 // @ts-ignore: catálogo portado sem tipos
 import { CATALOG, cleanParams, defaults, geometryOf } from './catalog.ts';
@@ -10,7 +10,7 @@ import { CATALOG, cleanParams, defaults, geometryOf } from './catalog.ts';
 export type Tool = 'select' | 'move' | 'rotate' | 'pull' | 'block' | 'wall' | 'measure';
 export type ViewName = '3d' | 'top' | 'front' | 'side';
 export interface Size { label: string; def: number; min?: number; max?: number; step?: number; unit?: string; options?: [number, string][] }
-export interface Item { id: string; cat: string; name: string; tag?: string; color?: string; params: Record<string, Size>; surface?: boolean; light?: { y: number; angle: number; len: number; moving?: boolean; kind: string; color?: string; tilt?: number }; screen?: (p: Record<string, number>) => { w: number; h: number; y: number; z: number; flat?: boolean; dim?: number } | null; label?: { kind: string; text?: string; w?: number; h?: number; z?: number; bg?: string; fg?: string }; mounts?: (p: Record<string, number>) => [number[], number[]][] }
+export interface Item { hidden?: boolean; id: string; cat: string; name: string; tag?: string; color?: string; params: Record<string, Size>; surface?: boolean; light?: { y: number; angle: number; len: number; moving?: boolean; kind: string; color?: string; tilt?: number }; screen?: (p: Record<string, number>) => { w: number; h: number; y: number; z: number; flat?: boolean; dim?: number } | null; label?: { kind: string; text?: string; w?: number; h?: number; z?: number; bg?: string; fg?: string }; mounts?: (p: Record<string, number>) => [number[], number[]][] }
 interface Part { cls: string; geometry: THREE.BufferGeometry }
 export const ITEMS: Record<string, Item> = CATALOG;
 export const paramsOf = (type: string, p?: Record<string, number>): Record<string, number> => (ITEMS[type] ? cleanParams(type, p ?? defaults(type)) : {});
@@ -24,6 +24,9 @@ export interface Options { snap: number; ambient: number; beams: boolean; ids: b
 const toT = (p: Vec3) => new THREE.Vector3(p.x, p.z, -p.y);
 const r2 = (n: number) => Math.round(n * 1000) / 1000 || 0;
 const toP = (v: THREE.Vector3): Vec3 => ({ x: r2(v.x), y: r2(-v.z), z: r2(Math.max(0, v.y)) });
+/** Peças que param o facho. Treliças e tendas são vazadas ou translúcidas. */
+const SOLID = new Set(['parede', 'divisoria', 'laje', 'bloco', 'coluna', 'lona', 'cortina', 'palco', 'praticavel', 'passarela', 'led', 'telaproj', 'stand']);
+const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
 const RAD = Math.PI / 180, AMBER = 0xffb020;
 
 const LOOK: Record<string, THREE.MeshStandardMaterialParameters> = { matte: { roughness: 0.78 }, gloss: { roughness: 0.22, metalness: 0.05 }, metal: { roughness: 0.42, metalness: 0.6 }, mirror: { roughness: 0.08, metalness: 0.9 }, fabric: { roughness: 0.95, side: THREE.DoubleSide } };
@@ -66,7 +69,7 @@ const CONE = new THREE.CylinderGeometry(1, 0.05, 1, 28, 1, true).translate(0, 0.
 let glow: THREE.Texture | undefined;
 const glowMap = () => (glow ??= canvasTexture(128, 128, g => { const r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, '#fff'); r.addColorStop(0.55, '#777'); r.addColorStop(1, '#000'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); }));
 
-interface Node { id: string; key: string; kind: 'prop' | 'fixture'; group: THREE.Group; box: THREE.Box3; line: THREE.LineSegments; type: string; params: Record<string, number>; lamp?: { body: THREE.Group; head: THREE.Group; lens: THREE.MeshBasicMaterial; cone: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; disc: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; tag: THREE.Sprite; fixture: Fixture; profile?: Profile } }
+interface Node { id: string; key: string; kind: 'prop' | 'fixture'; group: THREE.Group; box: THREE.Box3; line: THREE.LineSegments; type: string; params: Record<string, number>; lamp?: { body: THREE.Group; head: THREE.Group; lens: THREE.MeshBasicMaterial; cone: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; disc: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; tag: THREE.Sprite; fixture: Fixture; profile?: Profile; landKey?: string; land?: { d: number; n: THREE.Vector3 } | null } }
 const SPOTS = 6;
 /** Eixos que a ferramenta Puxar altera em cada peça. */
 const axisParam = (type: string, axis: 'x' | 'y' | 'z', p: Record<string, number>) => { const own: Record<string, Partial<Record<'x' | 'y' | 'z', string>>> = { passarela: { z: 'len', x: 't' }, rampa: { z: 'len' }, caminhao: { z: 'len' } }; const k = own[type]?.[axis] ?? { x: ['w', 'len', 's'], y: ['h'], z: ['d', 't'] }[axis].find(n => n in p); return k && k in p ? k : undefined; };
@@ -98,13 +101,13 @@ export class SpaceView {
 
   /** Atualiza a cena a partir do projeto, recriando só o que mudou. */
   sync(p: Project, profiles: Profile[], sel: string[], opt: Options) {
-    this.project = p; this.sel = sel; this.opt = opt; const seen = new Set<string>();
+    this.project = p; this.sel = sel; this.opt = opt; this.rev++; const seen = new Set<string>();
     const k = JSON.stringify(p.stage); if (k !== this.stageKey) { const first = !this.stageKey; this.stageKey = k; this.drawFloor(); if (first) this.setView('3d'); }
     for (const o of p.props) { seen.add(o.id); const key = JSON.stringify([o.type, o.params, o.color, o.text, o.image?.length, o.image?.slice(-40)]); let n = this.nodes.get(o.id); if (n?.key !== key) { this.drop(o.id); const group = buildProp(o, () => this.wake()); n = this.put(o.id, key, 'prop', group, o.type, paramsOf(o.type, o.params)); } n!.group.position.copy(toT(o.pos)); n!.group.rotation.y = o.yaw * RAD; }
     for (const f of p.fixtures) { seen.add(f.id); const pr = profiles.find(x => x.id === f.profileId), type = shapeOf(pr), key = `${type}|${f.fid}`; let n = this.nodes.get(f.id); if (n?.key !== key) { this.drop(f.id); n = this.lamp(f, type, key); } n!.lamp!.fixture = f; n!.lamp!.profile = pr; n!.group.position.copy(toT(f.pos)); }
     for (const id of [...this.nodes.keys()]) if (!seen.has(id)) this.drop(id);
     const S = new Set(sel); for (const n of this.nodes.values()) n.line.visible = S.has(n.id);
-    const a = opt.ambient / 100; this.hemi.intensity = 0.15 + a * 5; this.sun.intensity = a * 3.2; const grid = this.floor.getObjectByName('grid') as THREE.GridHelper | undefined; if (grid) grid.material.opacity = 0.12 + a * 0.88; this.gizmo.setTranslationSnap(opt.snap || null); this.gizmo.setRotationSnap(opt.snap ? 15 * RAD : null); if (!this.gizmo.dragging) this.place(); this.wake();
+    const a = opt.ambient / 100; this.hemi.intensity = 0.15 + a * 5; this.sun.intensity = a * 3.2; const grid = this.floor.getObjectByName('grid') as THREE.GridHelper | undefined; if (grid) grid.material.opacity = 0.12 + a * 0.88; this.gizmo.setTranslationSnap(opt.snap || null); this.gizmo.setRotationSnap(opt.snap ? 15 * RAD : null); if (!this.gizmo.dragging) this.place(); this.root.updateMatrixWorld(true); this.wake();
   }
   private put(id: string, key: string, kind: Node['kind'], group: THREE.Group, type: string, params: Record<string, number>) { const box = localBox(group), line = outline(box); group.add(line); group.userData.id = id; this.root.add(group); const n: Node = { id, key, kind, group, box, line, type, params }; this.nodes.set(id, n); return n; }
   private drop(id: string) { const n = this.nodes.get(id); if (!n) return; this.root.remove(n.group); n.group.traverse(o => { if (o instanceof THREE.Sprite) { o.material.map?.dispose(); o.material.dispose(); } }); n.line.geometry.dispose(); this.nodes.delete(id); }
@@ -115,15 +118,22 @@ export class SpaceView {
     const cone = new THREE.Mesh(CONE, beamMat()), disc = new THREE.Mesh(DISC, new THREE.MeshBasicMaterial({ map: glowMap(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })), tag = textSprite(String(f.fid), 0.026, '#ffb020', '#1a1200', true); for (const m of [cone, disc]) { m.raycast = () => {}; m.userData.fx = true; } cone.renderOrder = 2; head.add(cone); tag.position.y = f.mount === 'hang' ? -0.45 : 0.75;
     group.add(body, head, tag); this.scene.add(disc); const n = this.put(f.id, key, 'fixture', group, it.id, {}); const r = it.light?.y ?? 0.3; n.box = new THREE.Box3(new THREE.Vector3(-0.24, -r, -0.24), new THREE.Vector3(0.24, r, 0.24)); group.remove(n.line); n.line = outline(n.box); group.add(n.line); n.lamp = { body, head, lens, cone, disc, tag, fixture: f }; group.addEventListener('removed', () => this.scene.remove(disc)); return n;
   }
+  /** Onde o facho bate: piso, parede, forro ou outra peça sólida. Só recalcula quando algo muda. */
+  private landing(n: Node, pos: THREE.Vector3, dir: THREE.Vector3): { d: number; n: THREE.Vector3 } | null {
+    const l = n.lamp!, key = `${this.rev}|${[...pos.toArray(), ...dir.toArray()].map(v => v.toFixed(3))}`; if (l.landKey === key) return l.land ?? null; let best: { d: number; n: THREE.Vector3 } | null = dir.y < -0.02 ? { d: pos.y / -dir.y, n: Y.clone() } : null;
+    const h = new THREE.Raycaster(pos, dir, 0.05, 60).intersectObjects([...this.nodes.values()].filter(o => o.kind === 'prop' && SOLID.has(o.type)).map(o => o.group), true).find(q => q.object instanceof THREE.Mesh && q.face);
+    if (h && (!best || h.distance < best.d)) { const w = h.face!.normal.clone().transformDirection(h.object.matrixWorld); if (w.dot(dir) > 0) w.negate(); best = { d: h.distance, n: w }; } l.landKey = key; l.land = best; return best;
+  }
+  private rev = 0;
   private lamps() {
     const lit: { n: Node; pos: THREE.Vector3; dir: THREE.Vector3; color: THREE.Color; dim: number; half: number }[] = [];
     for (const n of this.nodes.values()) {
-      if (!n.lamp) continue; const { body, head, lens, cone, disc, tag, fixture: f, profile: pr } = n.lamp, L = ITEMS[n.type].light!, v = this.values(f.id), moving = !!channelOf(pr, 'PAN'), a = moving ? beamAngles(f, v.PAN ?? 0, v.TILT ?? 0) : { p: f.yaw * RAD, t: (f.tilt ?? 30) * RAD }, hang = f.mount === 'hang';
-      body.rotation.set(0, a.p, hang ? Math.PI : 0); body.position.y = hang ? L.y : -L.y; head.rotation.set(hang ? Math.PI - a.t : a.t, a.p, 0, 'YXZ'); tag.visible = this.opt.ids;
+      if (!n.lamp) continue; const { body, head, lens, cone, disc, tag, fixture: f, profile: pr } = n.lamp, L = ITEMS[n.type].light!, v = this.values(f.id), moving = !!channelOf(pr, 'PAN'), a = moving ? beamAngles(f, v.PAN ?? 0, v.TILT ?? 0) : { p: 0, t: restTilt(f) * RAD }, hang = f.mount === 'hang', m = baseOf(f), base = new THREE.Quaternion().setFromEuler(new THREE.Euler(m.lean, m.yaw, 0, 'YXZ')), turn = base.clone().multiply(new THREE.Quaternion().setFromAxisAngle(Y, a.p));
+      body.quaternion.copy(turn); if (hang) body.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(Z, Math.PI)); body.position.set(0, hang ? L.y : -L.y, 0).applyQuaternion(base); n.line.quaternion.copy(base); head.quaternion.copy(turn).multiply(new THREE.Quaternion().setFromAxisAngle(X, hang ? Math.PI - a.t : a.t)); tag.position.set(0, hang ? -0.45 : 0.75, 0); tag.visible = this.opt.ids;
       const dim = this.opt.beams ? v.DIM ?? 55 : v.DIM ?? 0, color = new THREE.Color(this.colorOf(pr, v)); if (L.color && color.getHex() === 0xffffff) color.set(L.color); const on = dim > 0.5; lens.color.copy(on ? color : new THREE.Color(0x333638)); cone.visible = disc.visible = on; if (!on) continue;
-      const dir = new THREE.Vector3(0, 1, 0).applyEuler(head.rotation), pos = n.group.position, half = L.angle * (v.ZOOM === undefined ? 1 : 0.4 + (v.ZOOM / 100) * 1.2) * RAD, reach = dir.y < -0.02 ? pos.y / -dir.y : Infinity, len = Math.max(0.2, Math.min(reach, L.len)), r = Math.tan(half) * len;
+      const dir = new THREE.Vector3(0, 1, 0).applyQuaternion(head.quaternion), pos = n.group.position, half = L.angle * (v.ZOOM === undefined ? 1 : 0.4 + (v.ZOOM / 100) * 1.2) * RAD, hit = this.landing(n, pos, dir), reach = hit?.d ?? Infinity, len = Math.max(0.2, Math.min(reach, L.len)), r = Math.tan(half) * len;
       cone.scale.set(r, len, r); cone.material.uniforms.color.value.copy(color); cone.material.uniforms.power.value = (dim / 100) * (L.kind === 'beam' ? 0.75 : L.kind === 'laser' ? 0.5 : 0.32);
-      disc.visible = reach <= L.len * 1.4; if (disc.visible) { const q = (Math.tan(half) * reach * 1.25), e = 1 / Math.max(0.25, -dir.y); disc.position.set(pos.x + dir.x * reach, 0.02, pos.z + dir.z * reach); disc.scale.set(q, 1, q * e); disc.rotation.y = Math.atan2(dir.x, dir.z); disc.material.color.copy(color).multiplyScalar(dim / 130); }
+      disc.visible = reach <= L.len * 1.4; if (disc.visible && hit) { const q = Math.tan(half) * reach * 1.25, k = Math.max(0.25, -dir.dot(hit.n)), z = dir.clone().addScaledVector(hit.n, -dir.dot(hit.n)); if (z.lengthSq() < 1e-6) z.set(1, 0, 0).cross(hit.n).lengthSq() > 1e-3 ? z.set(1, 0, 0).cross(hit.n) : z.set(0, 0, 1); z.normalize(); disc.position.copy(pos).addScaledVector(dir, reach).addScaledVector(hit.n, 0.02); disc.scale.set(q, 1, q / k); disc.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(hit.n.clone().cross(z), hit.n, z)); disc.material.color.copy(color).multiplyScalar(dim / 130); }
       lit.push({ n, pos, dir, color, dim, half });
     }
     lit.sort((a, b) => b.dim - a.dim); this.spots.forEach((s, i) => { const l = lit[Math.floor((i * lit.length) / SPOTS)]; if (!l || (lit.length < SPOTS && i >= lit.length)) { s.intensity = 0; return; } const q = lit.length < SPOTS ? lit[i] : l; s.position.copy(q.pos); s.target.position.copy(q.pos).add(q.dir); s.color.copy(q.color); s.angle = Math.min(1.2, q.half * 1.3); s.intensity = (q.dim / 100) * 2.4; });
@@ -194,10 +204,10 @@ export class SpaceView {
     if (d.mode === 'draw') { const q = this.onPlane(e, new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)); if (!q) return; q.set(this.grid(q.x), 0, this.grid(q.z)); this.sketch(d.from!, q); return; }
     if (first) { if (!this.sel.includes(d.id!)) { this.cancel(); return; } this.host.begin(); d.start = this.starts(); const s = d.start.get(d.id!)!; d.rest = Math.abs(s.pos.z - this.baseOf(d.id!) - this.levelAt(s.pos.x, s.pos.y, new Set(d.start.keys()))) < 0.06; }
     const q = this.onPlane(e, d.plane!), s = d.start!.get(d.id!)!; if (!q) return; const g = q.sub(d.from!), out = new Map<string, { pos: Vec3 }>(), flat = this.view === '3d' || this.view === 'top', main: Vec3 = { x: this.view === 'side' ? s.pos.x : this.grid(s.pos.x + g.x), y: this.view === 'front' ? s.pos.y : this.grid(s.pos.y - g.z), z: flat ? s.pos.z : Math.max(0, this.grid(s.pos.z + g.y)) }; let note = '';
-    const node = this.nodes.get(d.id!)!; if (flat && d.start!.size === 1) { if (node.lamp?.fixture.mount === 'hang') { const m = this.nearMount(main); if (m) { main.x = r2(m.x); main.y = r2(m.y); main.z = r2(m.z - ITEMS[node.type].light!.y); note = '  Preso na estrutura'; } } else if (d.rest) main.z = r2(this.levelAt(main.x, main.y, new Set([d.id!])) + this.baseOf(d.id!)); }
+    const node = this.nodes.get(d.id!)!; if (flat && d.start!.size === 1) { if (node.lamp?.fixture.mount === 'hang') { const m = this.nearMount(main); if (m) { main.x = r2(m.x); main.y = r2(m.y); main.z = r2(m.z - ITEMS[node.type].light!.y); note = '  Preso na estrutura'; } } else if (d.rest && node.lamp?.fixture.mount !== 'wall') main.z = r2(this.levelAt(main.x, main.y, new Set([d.id!])) + this.baseOf(d.id!)); }
     for (const [id, o] of d.start!) out.set(id, { pos: { x: r2(o.pos.x + main.x - s.pos.x), y: r2(o.pos.y + main.y - s.pos.y), z: r2(Math.max(0, o.pos.z + main.z - s.pos.z)) } }); this.host.hint(`X ${main.x.toFixed(2)}  Y ${main.y.toFixed(2)}  Altura ${main.z.toFixed(2)} m${note}`); this.host.move(out);
   }
-  private nearMount(p: Vec3): Vec3 | null { let best: Vec3 | null = null, dist = 0.6; for (const n of this.nodes.values()) for (const [a, b] of this.mounts(n.id)) { const dx = b.x - a.x, dy = b.y - a.y, l = dx * dx + dy * dy, t = l ? Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l)) : 0, q = { x: a.x + dx * t, y: a.y + dy * t, z: a.z + (b.z - a.z) * t }, k = Math.hypot(q.x - p.x, q.y - p.y); if (k < dist) { dist = k; best = q; } } return best; }
+  private nearMount(p: Vec3): Vec3 | null { let best: Vec3 | null = null, dist = 0.6; for (const n of this.nodes.values()) for (const [a, b] of this.mounts(n.id)) { if (Math.max(a.z, b.z) < 1) continue; const dx = b.x - a.x, dy = b.y - a.y, l = dx * dx + dy * dy, t = l ? Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l)) : 0, q = { x: a.x + dx * t, y: a.y + dy * t, z: a.z + (b.z - a.z) * t }, k = Math.hypot(q.x - p.x, q.y - p.y); if (k < dist) { dist = k; best = q; } } return best; }
   private shapeFrom(a: THREE.Vector3, b: THREE.Vector3): { type: string; pos: Vec3; yaw: number; params: Record<string, number> } | null {
     const c = a.clone().add(b).multiplyScalar(0.5), dx = b.x - a.x, dz = b.z - a.z, len = r2(Math.hypot(dx, dz)); if (this.tool === 'block') { const w = r2(Math.abs(dx)), dd = r2(Math.abs(dz)); return w < 0.05 || dd < 0.05 ? null : { type: 'bloco', pos: toP(c), yaw: 0, params: paramsOf('bloco', { ...paramsOf('bloco'), w, d: dd, h: 0.1 }) }; }
     if (len < 0.1) return null; const yaw = r2(-Math.atan2(dz, dx) / RAD); return this.tool === 'wall' ? { type: 'parede', pos: toP(c), yaw, params: paramsOf('parede', { ...paramsOf('parede'), w: len }) } : { type: 'cota', pos: toP(c), yaw, params: { len } };

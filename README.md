@@ -4,13 +4,13 @@ Programação visual de iluminação para grandMA2, em Windows 10 e 11 (64 bits)
 
 ## Instalar
 
-Baixe `Light-Programmer-Instalador-1.3.3.exe` em [Releases](https://github.com/waniltonm/light-programmer/releases/latest), execute e siga as telas. Não é preciso instalar mais nada. Como o instalador não tem assinatura digital, o Windows pode mostrar "O Windows protegeu o computador": escolha **Mais informações > Executar assim mesmo**.
+Baixe `Light-Programmer-Instalador-1.4.0.exe` em [Releases](https://github.com/waniltonm/light-programmer/releases/latest), execute e siga as telas. Não é preciso instalar mais nada. Como o instalador não tem assinatura digital, o Windows pode mostrar "O Windows protegeu o computador": escolha **Mais informações > Executar assim mesmo**.
 
 O envio por Telnet foi testado em um onPC 3.9.63.11: grupos, presets, efeitos, gravações e cenas foram criados, disparados e conferidos na saída DMX. A saída ao vivo e o seguir alvo também. A importação de arquivos ainda não foi testada. Use primeiro um show de laboratório.
 
 ## Ambiente 3D
 
-Monta uma versão virtual do local: 101 peças (treliças, palcos, LED, som, banda, móveis, paredes, pessoas) e 12 tipos de luz. Dá para desenhar blocos e paredes no chão, puxar faces para mudar o tamanho, medir, e pendurar luzes nas treliças. O catálogo de peças veio do PalcoLab, projeto do mesmo autor.
+Monta uma versão virtual do local: 103 peças (box truss Q15 a Q50, palcos, LED, som, banda, móveis, paredes, pessoas) e 12 tipos de luz. Em **Montar por medidas**, você digita as dimensões do palco, das paredes e do box truss e o programa cria tudo. Os aparelhos podem ficar pendurados, no piso ou na parede, com a base inclinada em qualquer ângulo. Dá para desenhar blocos e paredes no chão, puxar faces para mudar o tamanho, medir, e pendurar luzes nas treliças. O catálogo de peças veio do PalcoLab, projeto do mesmo autor.
 
 ## Arquivos da grandMA2
 

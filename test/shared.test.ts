@@ -1,7 +1,7 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import { demo } from './demo.ts';
 import { BUILTIN_PROFILES as P, capabilities, colorValues, nextPatch, shapeOf, toDmx, validatePatch, validateProfile } from '../src/shared/profiles.ts';
-import { aim, beamEnd, calibrate, NO_CAL } from '../src/shared/geometry.ts';
+import { aim, beamEnd, calibrate, facing, NO_CAL, remount } from '../src/shared/geometry.ts';
 import { FX, loopMs, sampleFx, isNative } from '../src/shared/fx.ts';
 import { duration, sampleMotion, simplify, smoothPoints } from '../src/shared/motion.ts';
 import { LayerStack } from '../src/shared/layers.ts';
@@ -28,6 +28,20 @@ test('mira: o facho calculado chega ao alvo em qualquer montagem', () => {
     const e = beamEnd(f, a.pan, a.tilt), L = Math.hypot(e.x - f.pos.x, e.y - f.pos.y, e.z - f.pos.z), d = Math.hypot(t.x - f.pos.x, t.y - f.pos.y, t.z - f.pos.z);
     for (const k of ['x', 'y', 'z'] as const) near(f.pos[k] + ((e[k] - f.pos[k]) * d) / L, t[k], 1e-6);
   }
+});
+test('mira: base na parede ou inclinada, inclusive com calibração, volta ao mesmo ponto', () => {
+  const cal = { ...NO_CAL, panOffset: 7, tiltOffset: -4 };
+  for (const mount of ['hang', 'floor', 'wall'] as const) for (const lean of [0, 30, 90, -75, 180]) for (const yaw of [0, 90, -135]) for (const [pan, tilt] of [[20, 40], [-100, 80], [170, 15]]) for (const c of [undefined, cal]) {
+    const f: Fixture = { id: 'a', fid: 1, name: 'a', profileId: beam.id, universe: 1, address: 1, pos: { x: 1, y: 4, z: 50 }, yaw, mount, lean, cal: c }, t = beamEnd(f, pan, tilt), a = aim(f, beam, t)!; assert.ok(a);
+    const e = beamEnd(f, a.pan, a.tilt); for (const k of ['x', 'y', 'z'] as const) near(e[k], t[k], 1e-6);
+  }
+});
+test('montagem: cada posição aponta para o lado esperado', () => {
+  const f: Fixture = { id: 'a', fid: 1, name: 'a', profileId: beam.id, universe: 1, address: 1, pos: { x: 0, y: 7.5, z: 6 }, yaw: 0, mount: 'hang' }, stage = { width: 12, depth: 8, height: 6 };
+  assert.equal(facing(f, true), 'o chão'); const floor = remount(f, 'floor', stage), wall = remount(f, 'wall', stage), left = remount({ ...f, pos: { x: -6, y: 4, z: 6 } }, 'wall', stage);
+  assert.equal(facing(floor, true), 'o teto'); assert.equal(facing(floor, false), 'o teto'); assert.ok(floor.pos.z < 1); assert.equal(facing(wall, true), 'a plateia'); assert.equal(facing(left, true), 'o lado direito');
+  for (const m of ['hang', 'floor'] as const) { const g = { ...f, mount: m, lean: 90 }; assert.equal(facing(g, true), 'a plateia'); assert.equal(facing({ ...g, lean: -90 }, true), 'o fundo do palco'); assert.equal(facing({ ...g, yaw: 180 }, true), 'o fundo do palco'); }
+  near(beamEnd({ ...floor, pos: { x: 0, y: 4, z: 0.4 } }, 0, 0, 0, 6).z, 6, 1e-9);
 });
 test('mira contínua não dá salto de 360° ao cruzar atrás do aparelho', () => {
   const f: Fixture = { id: 'a', fid: 1, name: 'a', profileId: beam.id, universe: 1, address: 1, pos: { x: 0, y: 4, z: 6 }, yaw: 0, mount: 'hang' }; let prev = aim(f, beam, { x: 2, y: 7, z: 0 })!;

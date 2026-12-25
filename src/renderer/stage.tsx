@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { Fixture, MotionPoint, Profile, Values, Vec3 } from '../shared/types.ts';
-import { beamEnd } from '../shared/geometry.ts';
+import { beamEnd, restTilt } from '../shared/geometry.ts';
 import { channelOf, shapeOf } from '../shared/profiles.ts';
 import { thumb } from './space/view.ts';
 import { valuesOf } from './engine.ts';
@@ -44,9 +44,11 @@ export function Stage(props: P) {
       const [, front] = to(0, 0); g.fillStyle = '#5c656b'; g.fillRect(x0, front - 1, p.stage.width * s, 2); g.font = '12px "Segoe UI"'; g.textAlign = 'center'; g.fillStyle = '#8b959b'; g.fillText('Plateia', w / 2, to(0, -AUD + 0.4)[1]); g.fillText('Fundo do palco', w / 2, y0 - 8);
       g.globalCompositeOperation = 'lighter';
       for (const f of p.fixtures) {
-        const v = valuesOf(f.id), prf = profileOf(f); if (!channelOf(prf, 'PAN')) { if (v.DIM) { const [a, b] = to(f.pos.x, f.pos.y), gr = g.createRadialGradient(a, b, 0, a, b, s * 1.4), col = lightColor(prf, v); gr.addColorStop(0, col + hex2(v.DIM * 0.7)); gr.addColorStop(1, col + '00'); g.fillStyle = gr; g.beginPath(); g.arc(a, b, s * 1.4, 0, 7); g.fill(); } continue; }
-        if (v.PAN === undefined && v.DIM === undefined) continue; const e = beamEnd(f, v.PAN ?? 0, v.TILT ?? 0), [a, b] = to(f.pos.x, f.pos.y), [q, r] = to(e.x, e.y), col = lightColor(prf, v), dim = v.DIM ?? 35; if (dim <= 0) continue;
-        const L = Math.hypot(e.x - f.pos.x, e.y - f.pos.y, e.z - f.pos.z), rad = Math.max(5, Math.tan((((v.ZOOM ?? 15) * 0.2 + 3) * Math.PI) / 360) * L * s), an = Math.atan2(r - b, q - a), gr = g.createLinearGradient(a, b, q, r); gr.addColorStop(0, col + hex2(dim * 0.75)); gr.addColorStop(1, col + hex2(dim * 0.14)); g.fillStyle = gr; g.beginPath(); g.moveTo(a, b); g.lineTo(q - Math.sin(an) * rad, r + Math.cos(an) * rad); g.lineTo(q + Math.sin(an) * rad, r - Math.cos(an) * rad); g.fill();
+        const v = valuesOf(f.id), prf = profileOf(f), fixed = !channelOf(prf, 'PAN'); if (fixed) { if (v.DIM) { const [a, b] = to(f.pos.x, f.pos.y), gr = g.createRadialGradient(a, b, 0, a, b, s * 1.4), col = lightColor(prf, v); gr.addColorStop(0, col + hex2(v.DIM * 0.7)); gr.addColorStop(1, col + '00'); g.fillStyle = gr; g.beginPath(); g.arc(a, b, s * 1.4, 0, 7); g.fill(); } if (!v.DIM) continue; }
+        if (v.PAN === undefined && v.DIM === undefined) continue; const e = fixed ? beamEnd({ ...f, cal: undefined }, 0, restTilt(f), 0, p.stage.height) : beamEnd(f, v.PAN ?? 0, v.TILT ?? 0, 0, p.stage.height), [a, b] = to(f.pos.x, f.pos.y), [q, r] = to(e.x, e.y), col = lightColor(prf, v), dim = v.DIM ?? 35; if (dim <= 0) continue;
+        const L = Math.hypot(e.x - f.pos.x, e.y - f.pos.y, e.z - f.pos.z), rad = Math.max(5, Math.tan((((v.ZOOM ?? (fixed ? 60 : 15)) * 0.2 + 3) * Math.PI) / 360) * L * s), an = Math.atan2(r - b, q - a), gr = g.createLinearGradient(a, b, q, r); gr.addColorStop(0, col + hex2(dim * 0.75)); gr.addColorStop(1, col + hex2(dim * 0.14)); g.fillStyle = gr; g.beginPath(); g.moveTo(a, b); g.lineTo(q - Math.sin(an) * rad, r + Math.cos(an) * rad); g.lineTo(q + Math.sin(an) * rad, r - Math.cos(an) * rad); g.fill();
+        // No piso, a luz forma uma mancha. No teto, um anel. Fora do alcance, nada.
+        if (e.z > 0.05) { if (Math.abs(e.z - p.stage.height) < 0.05) { g.strokeStyle = col + hex2(dim * 0.9); g.lineWidth = 2; g.setLineDash([5, 4]); g.beginPath(); g.arc(q, r, Math.max(8, rad), 0, 7); g.stroke(); g.setLineDash([]); } continue; }
         const sp = g.createRadialGradient(q, r, 0, q, r, rad * 1.3); sp.addColorStop(0, col + hex2(dim * 0.8)); sp.addColorStop(1, col + '00'); g.fillStyle = sp; g.beginPath(); g.arc(q, r, rad * 1.3, 0, 7); g.fill();
       }
       g.globalCompositeOperation = 'source-over';
