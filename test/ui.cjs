@@ -22,10 +22,11 @@ app.whenReady().then(async () => {
     await shot('00_boas_vindas'); await tips('apresentação'); for (let i = 0; i < 4; i++) await click('Próximo'); await click('Abrir demonstração'); await wait(500);
     check('demonstração aberta', (await text('.proj')).includes('Demonstração'));
     await shot('01_palco'); check('instruções na primeira visita', !!(await text('.guide'))); await click('Entendi');
-    const nav = ['Projetos', 'Aparelhos', 'Palco e grupos', 'Programador', 'Presets', 'Efeitos', 'Gravador', 'Cenas', 'Seguir alvo', 'Mesa', 'Exportar', 'Ajuda', 'Ajustes'];
+    const nav = ['Projetos', 'Aparelhos', 'Palco e grupos', 'Programador', 'Presets', 'Efeitos', 'Gravador', 'Cenas', 'Seguir alvo', 'Mesa', 'Exportar', 'Ajuda', 'Ajustes', 'Sobre'];
     const NV = '.nav button'; await click('Ajustes', NV); await click('Entendi'); await click('Completa'); nav.splice(8, 0, 'Macros');
     if (part === 'telas') {
     for (const n of nav) { await click(n, NV); if (await text('.guide')) await click('Entendi'); await tips(n); await fit(n); await shot(`10_${n.replace(/\W/g, '_')}`); }
+    await click('Sobre', NV); check('créditos na tela Sobre', (await js(`return document.querySelectorAll('.content .log li').length`)) === 10 && (await text('.lic')).includes('Meta Platforms'));
     await click('Aparelhos', NV); await click('Biblioteca'); await tips('biblioteca'); await click('Duplicar'); await tips('editor de perfil'); await shot('20_perfil'); await click('Salvar perfil'); await click('Aparelhos do show'); await click('Adicionar aparelhos'); await tips('adicionar'); await click('Adicionar', '.modal button.primary');
     check('aparelhos adicionados', (await js(`return document.querySelectorAll('tbody tr').length`)) === 18);
     // Dica real com o ponteiro

@@ -1,6 +1,6 @@
 # Relatório técnico: viabilidade e arquitetura
 
-Versão 1.0.0, dezembro de 2026.
+Versão 1.1.0, dezembro de 2026.
 
 ## Conclusão
 
@@ -19,9 +19,19 @@ Nenhum código foi copiado. Os projetos serviram para confirmar formatos e coman
 | FlorianANAYA/GrandMA2-help | Não informada | Criação de efeitos linha a linha por comando |
 | yoep/gma2-plugins | Não informada | Números do Form Pool e XML de efeito |
 | luckydonald/GMA2ColorPicker | Não informada | Uso da API Lua |
-| onlydeepsleeping/grandMA2-Plugins-Macros-public | Não informada | Macro de espelhamento |
+| onlydeepsleeping/grandMA2-Plugins-Macros | Não informada | Macro de espelhamento |
 
-Sem licença informada, o código não pode ser reaproveitado. Fonte principal: manual oficial 3.9.
+Fonte principal: manual oficial 3.9.
+
+### Uso comercial
+
+Conferido em 25/12/2026 no GitHub e nos arquivos de cada projeto.
+
+- **Nenhum dos oito tem cláusula que proíba uso comercial.**
+- **MIT e Apache 2.0** permitem uso comercial. Se algum código for copiado no futuro, é preciso manter o aviso de copyright e a licença. A Apache 2.0 também pede indicar as alterações.
+- **Sem licença informada** não é permissão: por padrão, todos os direitos são do autor. Copiar código desses quatro projetos exige autorização, em uso comercial ou não.
+- Uma comparação automática entre `src` e os oito projetos encontrou só o cabeçalho padrão do XML da MA e duas linhas genéricas de JavaScript.
+- **Componentes incluídos:** Electron e React são MIT. O FFmpeg do Electron é LGPL, em biblioteca separada (`ffmpeg.dll`). Os avisos ficam na pasta de instalação.
 
 ## Decisões
 

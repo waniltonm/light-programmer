@@ -27,6 +27,7 @@ export const GUIDE: Record<Page, { title: string; steps: string[]; note?: string
   desk: { title: 'Mesa', steps: ['Na grandMA2, abra Setup > Console > Global Settings e deixe Telnet em Login Enabled.', 'Informe o IP da mesa e o usuário, e toque em Conectar.', 'Comece no modo Teste, que só consulta. Passe para Real quando estiver tudo certo.', 'Envie os objetos. Cada um é conferido, e números ocupados não são sobrescritos.'], note: 'Sem mesa por perto? Use a mesa de treino. Ela imita as respostas, mas não é a grandMA2.' },
   export: { title: 'Exportar', steps: ['Escolha o que vai no pacote.', 'Resolva os erros. Avisos não impedem a exportação.', 'Salve o pacote e siga o arquivo Como_importar.txt.'], note: 'Importe primeiro em um show de laboratório.' },
   help: { title: 'Ajuda', steps: ['Escolha um assunto na lista.'] },
+  about: { title: 'Sobre', steps: ['Veja a versão e quem ajudou o projeto a existir.', 'Toque em Abrir para visitar um projeto no navegador.'] },
   settings: { title: 'Ajustes', steps: ['Escolha o tamanho dos controles e o tipo de interface.', 'Recupere versões anteriores no Histórico.'] },
 };
 export const HELP: { title: string; body: [string, string][] }[] = [

@@ -1,3 +1,4 @@
+import { LINKS } from '../shared/credits.ts';
 import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -46,6 +47,8 @@ function start() {
     writePackage: async (files, name) => { const r = await dialog.showOpenDialog(win!, { title: 'Onde salvar o pacote', defaultPath: app.getPath('documents'), properties: ['openDirectory', 'createDirectory'] }); if (r.canceled) return null; let dir = path.join(r.filePaths[0], slug(name)); for (let i = 2; fs.existsSync(dir); i++) dir = path.join(r.filePaths[0], `${slug(name)}_${i}`); for (const [f, t] of Object.entries(files)) { const o = safe(dir, f); fs.mkdirSync(path.dirname(o), { recursive: true }); fs.writeFileSync(o, t); } return dir; },
     findOnpc,
     installPackage: async (files, dir) => { if (!(await findOnpc()).includes(dir)) throw new Error('Pasta da grandMA2 não encontrada.'); const copied: string[] = [], skipped: string[] = []; for (const [f, t] of Object.entries(files)) { if (!/^(plugins|macros)\//.test(f)) continue; const o = safe(dir, f); fs.mkdirSync(path.dirname(o), { recursive: true }); try { fs.writeFileSync(o, t, { flag: 'wx' }); copied.push(o); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e; skipped.push(o); } } return { copied, skipped }; },
+    openLink: async url => { if (!LINKS.includes(url)) throw new Error('Endereço não permitido.'); await shell.openExternal(url); },
+    openLicenses: async () => { shell.showItemInFolder(path.join(path.dirname(process.execPath), 'LICENSES.chromium.html')); },
     reveal: async p => { shell.showItemInFolder(p); },
     connect: (a, b, c, d) => link.connect(a, b, c, d), disconnect: async () => link.disconnect(),
     trainer: async () => { trainer ??= await startTrainer(); return link.connect('127.0.0.1', trainer.port, 'treino', 'treino'); },
