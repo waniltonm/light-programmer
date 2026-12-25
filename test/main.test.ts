@@ -1,5 +1,5 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
-import { MaLink } from '../src/main/telnet.ts'; import { startTrainer } from '../src/main/trainer.ts'; import { Store } from '../src/main/db.ts';
+import { MaLink, packValues } from '../src/main/telnet.ts'; import { startTrainer } from '../src/main/trainer.ts'; import { Store } from '../src/main/db.ts';
 import { collect, EVERYTHING } from '../src/shared/exporter.ts'; import { BUILTIN_PROFILES } from '../src/shared/profiles.ts'; import { demo } from './demo.ts';
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 const up = async (mode: 'sim' | 'test' | 'real', o = {}) => { const t = await startTrainer(0, { password: 'ok' }), l = new MaLink({ timeout: 700, retryBase: 60, ...o }); await l.connect('127.0.0.1', t.port, 'u', 'ok'); l.setMode(mode); return { t, l, end: () => { l.disconnect(); t.close(); } }; };
@@ -37,4 +37,9 @@ test('banco: salva, histórico, restaura, backup e importação', () => {
   // Arquivo da versão 1.1, sem as peças do ambiente 3D.
   const old = JSON.parse(s.exportProject(p.id)); delete old.project.props; const o = s.load(s.importProject(JSON.stringify(old)))!; assert.deepEqual(o.props, []); assert.equal(o.fixtures.length, 14); assert.equal(s.load(id)!.props.length, p.props.length);
   const b = s.backup(path.join(dir, 'b')), r = new Store(b); assert.equal(r.projects().length, 3); r.close(); s.close(); fs.rmSync(dir, { recursive: true });
+});
+
+test('valores seguidos viajam juntos, na mesma ordem', () => {
+  const v = (i: number) => `Fixture ${i}; Attribute "PAN" At ${i}`, o = packValues(['ClearAll', ...Array.from({ length: 12 }, (_, i) => v(i + 1)), 'Store Cue 1 Sequence 5 /nc', v(1)]);
+  assert.deepEqual(o.map(l => l.split('; Fixture').length), [1, 10, 2, 1, 1]); assert.ok(o[1].startsWith(v(1)) && o[1].endsWith(v(10)));
 });

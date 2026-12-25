@@ -71,7 +71,7 @@ test('comandos: agrupamento, liberação e validação', () => {
 test('efeito nativo usa linhas por atributo; os demais viram cues', () => {
   const c = ctx(), b = effectBlock(c, c.project.effects[0]); assert.ok(isNative(c.project.effects[0])); assert.equal(b.ref, 'Effect 1.101'); assert.ok(b.lines.indexOf('Store Effect 1.101 /nc') === 1, 'o efeito existe antes da primeira linha');
   assert.ok(b.lines.includes('Assign Form 8 Effect 1.101.1') && b.lines.includes('Assign Form 9 Effect 1.101.2'));
-  const d = effectBlock(c, c.project.effects[1]); assert.equal(d.ref, 'Sequence 120'); assert.equal(d.lines.filter(l => /^Store Cue/.test(l)).length, 6);
+  const d = effectBlock(c, c.project.effects[1]); assert.equal(d.ref, 'Sequence 120'); assert.equal(d.lines.filter(l => /^Store Cue/.test(l)).length, 6); assert.ok(d.lines.some(l => /^Assign Cue 1 Sequence 120 \/trig="time"/.test(l)) && !d.lines.some(l => l.includes('Goto')), 'repete por tempo: Goto pula o último passo e pode religar depois do Off');
 });
 test('pacote do projeto de exemplo é íntegro', () => {
   const k = buildPackage(ctx(), EVERYTHING, '2026-01-01T00:00:00.000Z', '1.0.0'); assert.deepEqual(k.issues, []); assert.ok(k.ok);

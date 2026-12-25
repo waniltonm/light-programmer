@@ -62,11 +62,12 @@ export function effectBlock(c: Ctx, e: Effect): Block {
   };
 }
 const MAX_STEPS = 240;
+/** Para repetir, a cue 1 também é disparada por tempo. Um "Goto Cue 1" na última cue pula o último passo e pode religar a sequence depois do Off (medido no onPC 3.9.63.11). */
 function timeline(type: string, name: string, seq: number, steps: { dt: number; fade: number; lines: string[] }[], loop: boolean, warnings: string[]): Block {
   const s = `Sequence ${seq}`;
   return { type, name, ref: s, needs: [], warnings, lines: steps.length ? ['ClearAll', ...steps.flatMap((st, i) => {
-    const q = `Cue ${i + 1} ${s}`, last = i === steps.length - 1;
-    return [...st.lines, `Store ${q} /nc`, `Assign Fade ${num(st.fade)} ${q}`, ...(i ? [`Assign ${q} /trig="time" /trigtime=${num(st.dt)}`] : []), ...(last && loop ? [`Assign ${q} /cmd="Goto Cue 1 ${s}"`] : [])];
+    const q = `Cue ${i + 1} ${s}`;
+    return [...st.lines, `Store ${q} /nc`, `Assign Fade ${num(st.fade)} ${q}`, ...(i || (loop && steps.length > 1) ? [`Assign ${q} /trig="time" /trigtime=${num(st.dt)}`] : [])];
   }), `Label ${s} "${maName(name)}"`, 'ClearAll'] : [] };
 }
 function bakedEffect(c: Ctx, e: Effect, fixtures: Fixture[]): Block {

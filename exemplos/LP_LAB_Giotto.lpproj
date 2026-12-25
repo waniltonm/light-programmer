@@ -1,0 +1,1842 @@
+{
+  "format": "light-programmer-project/1",
+  "project": {
+    "id": "prj_my3a3kh402ax6e",
+    "name": "LP_LAB Giotto 2",
+    "createdAt": "2026-12-25T17:42:50.728Z",
+    "updatedAt": "2026-12-25T17:43:19.894Z",
+    "stage": {
+      "width": 12,
+      "depth": 8,
+      "height": 6
+    },
+    "fixtures": [
+      {
+        "id": "fx_my3a3mn4uxr681",
+        "fid": 1,
+        "name": "Giotto 1",
+        "profileId": "prf_my3a3lik1gbmma",
+        "universe": 1,
+        "address": 1,
+        "pos": {
+          "x": -4.8,
+          "y": 5.6,
+          "z": 6
+        },
+        "yaw": 0,
+        "mount": "hang"
+      },
+      {
+        "id": "fx_my3a3mn4votdia",
+        "fid": 2,
+        "name": "Giotto 2",
+        "profileId": "prf_my3a3lik1gbmma",
+        "universe": 1,
+        "address": 33,
+        "pos": {
+          "x": -3.7,
+          "y": 5.6,
+          "z": 6
+        },
+        "yaw": 0,
+        "mount": "hang"
+      },
+      {
+        "id": "fx_my3a3mn4wrv72r",
+        "fid": 3,
+        "name": "Giotto 3",
+        "profileId": "prf_my3a3lik1gbmma",
+        "universe": 1,
+        "address": 65,
+        "pos": {
+          "x": -2.7,
+          "y": 5.6,
+          "z": 6
+        },
+        "yaw": 0,
+        "mount": "hang"
+      },
+      {
+        "id": "fx_my3a3mn4xdfpd4",
+        "fid": 4,
+        "name": "Giotto 4",
+        "profileId": "prf_my3a3lik1gbmma",
+        "universe": 1,
+        "address": 97,
+        "pos": {
+          "x": -1.6,
+          "y": 5.6,
+          "z": 6
+        },
+        "yaw": 0,
+        "mount": "hang"
+      },
+      {
+        "id": "fx_my3a3mn4yk16ct",
+        "fid": 5,
+        "name": "Giotto 5",
+        "profileId": "prf_my3a3lik1gbmma",
+        "universe": 1,
+        "address": 129,
+        "pos": {
+          "x": -0.5,
+          "y": 5.6,
+          "z": 6
+        },
+        "yaw": 0,
+        "mount": "hang"
+      },
+      {
+        "id": "fx_my3a3mn4znvwka",
+        "fid": 6,
+        "name": "Giotto 6",
+        "profileId": "prf_my3a3lik1gbmma",
+        "universe": 1,
+        "address": 161,
+        "pos": {
+          "x": 0.5,
+          "y": 5.6,
+          "z": 6
+        },
+        "yaw": 0,
+        "mount": "hang"
+      },
+      {
+        "id": "fx_my3a3mn410jld7c",
+        "fid": 7,
+        "name": "Giotto 7",
+        "profileId": "prf_my3a3lik1gbmma",
+        "universe": 1,
+        "address": 193,
+        "pos": {
+          "x": 1.6,
+          "y": 5.6,
+          "z": 6
+        },
+        "yaw": 0,
+        "mount": "hang"
+      },
+      {
+        "id": "fx_my3a3mn4112u4wg",
+        "fid": 8,
+        "name": "Giotto 8",
+        "profileId": "prf_my3a3lik1gbmma",
+        "universe": 1,
+        "address": 225,
+        "pos": {
+          "x": 2.7,
+          "y": 5.6,
+          "z": 6
+        },
+        "yaw": 0,
+        "mount": "hang"
+      },
+      {
+        "id": "fx_my3a3mn4121rflk",
+        "fid": 9,
+        "name": "Giotto 9",
+        "profileId": "prf_my3a3lik1gbmma",
+        "universe": 1,
+        "address": 257,
+        "pos": {
+          "x": 3.7,
+          "y": 5.6,
+          "z": 6
+        },
+        "yaw": 0,
+        "mount": "hang"
+      },
+      {
+        "id": "fx_my3a3mn4139yqb5",
+        "fid": 10,
+        "name": "Giotto 10",
+        "profileId": "prf_my3a3lik1gbmma",
+        "universe": 1,
+        "address": 289,
+        "pos": {
+          "x": 4.8,
+          "y": 5.6,
+          "z": 6
+        },
+        "yaw": 0,
+        "mount": "hang"
+      }
+    ],
+    "groups": [
+      {
+        "id": "grp_my3a3n9b14k3sxx",
+        "maId": 9301,
+        "name": "LPV Todos",
+        "color": "#ffb020",
+        "fixtureIds": [
+          "fx_my3a3mn4uxr681",
+          "fx_my3a3mn4votdia",
+          "fx_my3a3mn4wrv72r",
+          "fx_my3a3mn4xdfpd4",
+          "fx_my3a3mn4yk16ct",
+          "fx_my3a3mn4znvwka",
+          "fx_my3a3mn410jld7c",
+          "fx_my3a3mn4112u4wg",
+          "fx_my3a3mn4121rflk",
+          "fx_my3a3mn4139yqb5"
+        ]
+      },
+      {
+        "id": "grp_my3a3o3a15fe152",
+        "maId": 9302,
+        "name": "LPV Esquerda",
+        "color": "#38c6d9",
+        "fixtureIds": [
+          "fx_my3a3mn4uxr681",
+          "fx_my3a3mn4votdia",
+          "fx_my3a3mn4wrv72r",
+          "fx_my3a3mn4xdfpd4",
+          "fx_my3a3mn4yk16ct"
+        ]
+      },
+      {
+        "id": "grp_my3a3ox016cd7f9",
+        "maId": 9303,
+        "name": "LPV Impares",
+        "color": "#e8618c",
+        "fixtureIds": [
+          "fx_my3a3mn4uxr681",
+          "fx_my3a3mn4wrv72r",
+          "fx_my3a3mn4yk16ct",
+          "fx_my3a3mn410jld7c",
+          "fx_my3a3mn4121rflk"
+        ]
+      },
+      {
+        "id": "grp_my3a3pu1173uror",
+        "maId": 9304,
+        "name": "LPV Centro para fora",
+        "color": "#3ecf7a",
+        "fixtureIds": [
+          "fx_my3a3mn4yk16ct",
+          "fx_my3a3mn4znvwka",
+          "fx_my3a3mn4xdfpd4",
+          "fx_my3a3mn410jld7c",
+          "fx_my3a3mn4wrv72r",
+          "fx_my3a3mn4112u4wg"
+        ]
+      }
+    ],
+    "presets": [
+      {
+        "id": "pre_my3a3qlp18a4ygu",
+        "maId": 9301,
+        "name": "LPV Cheio",
+        "category": "dimmer",
+        "groupId": "grp_my3a3n9b14k3sxx",
+        "perFixture": {
+          "fx_my3a3mn4uxr681": {
+            "DIM": 100
+          },
+          "fx_my3a3mn4votdia": {
+            "DIM": 100
+          },
+          "fx_my3a3mn4wrv72r": {
+            "DIM": 100
+          },
+          "fx_my3a3mn4xdfpd4": {
+            "DIM": 100
+          },
+          "fx_my3a3mn4yk16ct": {
+            "DIM": 100
+          },
+          "fx_my3a3mn4znvwka": {
+            "DIM": 100
+          },
+          "fx_my3a3mn410jld7c": {
+            "DIM": 100
+          },
+          "fx_my3a3mn4112u4wg": {
+            "DIM": 100
+          },
+          "fx_my3a3mn4121rflk": {
+            "DIM": 100
+          },
+          "fx_my3a3mn4139yqb5": {
+            "DIM": 100
+          }
+        },
+        "createdAt": "2026-12-25T17:42:58.669Z",
+        "updatedAt": "2026-12-25T17:42:58.669Z"
+      },
+      {
+        "id": "pre_my3a3qyv190t3ye",
+        "maId": 9302,
+        "name": "LPV Baixo",
+        "category": "dimmer",
+        "groupId": "grp_my3a3n9b14k3sxx",
+        "perFixture": {
+          "fx_my3a3mn4uxr681": {
+            "DIM": 35
+          },
+          "fx_my3a3mn4votdia": {
+            "DIM": 35
+          },
+          "fx_my3a3mn4wrv72r": {
+            "DIM": 35
+          },
+          "fx_my3a3mn4xdfpd4": {
+            "DIM": 35
+          },
+          "fx_my3a3mn4yk16ct": {
+            "DIM": 35
+          },
+          "fx_my3a3mn4znvwka": {
+            "DIM": 35
+          },
+          "fx_my3a3mn410jld7c": {
+            "DIM": 35
+          },
+          "fx_my3a3mn4112u4wg": {
+            "DIM": 35
+          },
+          "fx_my3a3mn4121rflk": {
+            "DIM": 35
+          },
+          "fx_my3a3mn4139yqb5": {
+            "DIM": 35
+          }
+        },
+        "createdAt": "2026-12-25T17:42:59.143Z",
+        "updatedAt": "2026-12-25T17:42:59.143Z"
+      },
+      {
+        "id": "pre_my3a3rdx1av0hre",
+        "maId": 9301,
+        "name": "LPV Azul",
+        "category": "color",
+        "color": "#1546ff",
+        "groupId": "grp_my3a3n9b14k3sxx",
+        "perFixture": {
+          "fx_my3a3mn4uxr681": {
+            "COLORRGB1": 8.2,
+            "COLORRGB2": 27.5,
+            "COLORRGB3": 100
+          },
+          "fx_my3a3mn4votdia": {
+            "COLORRGB1": 8.2,
+            "COLORRGB2": 27.5,
+            "COLORRGB3": 100
+          },
+          "fx_my3a3mn4wrv72r": {
+            "COLORRGB1": 8.2,
+            "COLORRGB2": 27.5,
+            "COLORRGB3": 100
+          },
+          "fx_my3a3mn4xdfpd4": {
+            "COLORRGB1": 8.2,
+            "COLORRGB2": 27.5,
+            "COLORRGB3": 100
+          },
+          "fx_my3a3mn4yk16ct": {
+            "COLORRGB1": 8.2,
+            "COLORRGB2": 27.5,
+            "COLORRGB3": 100
+          },
+          "fx_my3a3mn4znvwka": {
+            "COLORRGB1": 8.2,
+            "COLORRGB2": 27.5,
+            "COLORRGB3": 100
+          },
+          "fx_my3a3mn410jld7c": {
+            "COLORRGB1": 8.2,
+            "COLORRGB2": 27.5,
+            "COLORRGB3": 100
+          },
+          "fx_my3a3mn4112u4wg": {
+            "COLORRGB1": 8.2,
+            "COLORRGB2": 27.5,
+            "COLORRGB3": 100
+          },
+          "fx_my3a3mn4121rflk": {
+            "COLORRGB1": 8.2,
+            "COLORRGB2": 27.5,
+            "COLORRGB3": 100
+          },
+          "fx_my3a3mn4139yqb5": {
+            "COLORRGB1": 8.2,
+            "COLORRGB2": 27.5,
+            "COLORRGB3": 100
+          }
+        },
+        "createdAt": "2026-12-25T17:42:59.685Z",
+        "updatedAt": "2026-12-25T17:42:59.685Z"
+      },
+      {
+        "id": "pre_my3a3rsm1b2gru8",
+        "maId": 9302,
+        "name": "LPV Vermelho",
+        "category": "color",
+        "color": "#ff1a1a",
+        "groupId": "grp_my3a3n9b14k3sxx",
+        "perFixture": {
+          "fx_my3a3mn4uxr681": {
+            "COLORRGB1": 100,
+            "COLORRGB2": 10.2,
+            "COLORRGB3": 10.2
+          },
+          "fx_my3a3mn4votdia": {
+            "COLORRGB1": 100,
+            "COLORRGB2": 10.2,
+            "COLORRGB3": 10.2
+          },
+          "fx_my3a3mn4wrv72r": {
+            "COLORRGB1": 100,
+            "COLORRGB2": 10.2,
+            "COLORRGB3": 10.2
+          },
+          "fx_my3a3mn4xdfpd4": {
+            "COLORRGB1": 100,
+            "COLORRGB2": 10.2,
+            "COLORRGB3": 10.2
+          },
+          "fx_my3a3mn4yk16ct": {
+            "COLORRGB1": 100,
+            "COLORRGB2": 10.2,
+            "COLORRGB3": 10.2
+          },
+          "fx_my3a3mn4znvwka": {
+            "COLORRGB1": 100,
+            "COLORRGB2": 10.2,
+            "COLORRGB3": 10.2
+          },
+          "fx_my3a3mn410jld7c": {
+            "COLORRGB1": 100,
+            "COLORRGB2": 10.2,
+            "COLORRGB3": 10.2
+          },
+          "fx_my3a3mn4112u4wg": {
+            "COLORRGB1": 100,
+            "COLORRGB2": 10.2,
+            "COLORRGB3": 10.2
+          },
+          "fx_my3a3mn4121rflk": {
+            "COLORRGB1": 100,
+            "COLORRGB2": 10.2,
+            "COLORRGB3": 10.2
+          },
+          "fx_my3a3mn4139yqb5": {
+            "COLORRGB1": 100,
+            "COLORRGB2": 10.2,
+            "COLORRGB3": 10.2
+          }
+        },
+        "createdAt": "2026-12-25T17:43:00.214Z",
+        "updatedAt": "2026-12-25T17:43:00.214Z"
+      },
+      {
+        "id": "pre_my3a3s8f1c7m6tg",
+        "maId": 9301,
+        "name": "LPV Cruzado no centro",
+        "category": "position",
+        "groupId": "grp_my3a3n9b14k3sxx",
+        "perFixture": {
+          "fx_my3a3mn4uxr681": {
+            "PAN": 53.13,
+            "TILT": 45
+          },
+          "fx_my3a3mn4votdia": {
+            "PAN": 45.785,
+            "TILT": 40.709
+          },
+          "fx_my3a3mn4wrv72r": {
+            "PAN": 36.87,
+            "TILT": 36.87
+          },
+          "fx_my3a3mn4xdfpd4": {
+            "PAN": 23.962,
+            "TILT": 33.289
+          },
+          "fx_my3a3mn4yk16ct": {
+            "PAN": 7.907,
+            "TILT": 31.206
+          },
+          "fx_my3a3mn4znvwka": {
+            "PAN": -7.907,
+            "TILT": 31.206
+          },
+          "fx_my3a3mn410jld7c": {
+            "PAN": -23.962,
+            "TILT": 33.289
+          },
+          "fx_my3a3mn4112u4wg": {
+            "PAN": -36.87,
+            "TILT": 36.87
+          },
+          "fx_my3a3mn4121rflk": {
+            "PAN": -45.785,
+            "TILT": 40.709
+          },
+          "fx_my3a3mn4139yqb5": {
+            "PAN": -53.13,
+            "TILT": 45
+          }
+        },
+        "createdAt": "2026-12-25T17:43:00.783Z",
+        "updatedAt": "2026-12-25T17:43:00.783Z"
+      },
+      {
+        "id": "pre_my3a3son1dse0l8",
+        "maId": 9301,
+        "name": "LPV Iris e frost",
+        "category": "beam",
+        "groupId": "grp_my3a3n9b14k3sxx",
+        "perFixture": {
+          "fx_my3a3mn4uxr681": {
+            "IRIS": 40,
+            "FROST": 60
+          },
+          "fx_my3a3mn4votdia": {
+            "IRIS": 40,
+            "FROST": 60
+          },
+          "fx_my3a3mn4wrv72r": {
+            "IRIS": 40,
+            "FROST": 60
+          },
+          "fx_my3a3mn4xdfpd4": {
+            "IRIS": 40,
+            "FROST": 60
+          },
+          "fx_my3a3mn4yk16ct": {
+            "IRIS": 40,
+            "FROST": 60
+          },
+          "fx_my3a3mn4znvwka": {
+            "IRIS": 40,
+            "FROST": 60
+          },
+          "fx_my3a3mn410jld7c": {
+            "IRIS": 40,
+            "FROST": 60
+          },
+          "fx_my3a3mn4112u4wg": {
+            "IRIS": 40,
+            "FROST": 60
+          },
+          "fx_my3a3mn4121rflk": {
+            "IRIS": 40,
+            "FROST": 60
+          },
+          "fx_my3a3mn4139yqb5": {
+            "IRIS": 40,
+            "FROST": 60
+          }
+        },
+        "createdAt": "2026-12-25T17:43:01.367Z",
+        "updatedAt": "2026-12-25T17:43:01.367Z"
+      },
+      {
+        "id": "pre_my3a3t3z1e72t54",
+        "maId": 9301,
+        "name": "LPV Zoom aberto",
+        "category": "focus",
+        "groupId": "grp_my3a3n9b14k3sxx",
+        "perFixture": {
+          "fx_my3a3mn4uxr681": {
+            "ZOOM": 80,
+            "FOCUS": 30
+          },
+          "fx_my3a3mn4votdia": {
+            "ZOOM": 80,
+            "FOCUS": 30
+          },
+          "fx_my3a3mn4wrv72r": {
+            "ZOOM": 80,
+            "FOCUS": 30
+          },
+          "fx_my3a3mn4xdfpd4": {
+            "ZOOM": 80,
+            "FOCUS": 30
+          },
+          "fx_my3a3mn4yk16ct": {
+            "ZOOM": 80,
+            "FOCUS": 30
+          },
+          "fx_my3a3mn4znvwka": {
+            "ZOOM": 80,
+            "FOCUS": 30
+          },
+          "fx_my3a3mn410jld7c": {
+            "ZOOM": 80,
+            "FOCUS": 30
+          },
+          "fx_my3a3mn4112u4wg": {
+            "ZOOM": 80,
+            "FOCUS": 30
+          },
+          "fx_my3a3mn4121rflk": {
+            "ZOOM": 80,
+            "FOCUS": 30
+          },
+          "fx_my3a3mn4139yqb5": {
+            "ZOOM": 80,
+            "FOCUS": 30
+          }
+        },
+        "createdAt": "2026-12-25T17:43:01.919Z",
+        "updatedAt": "2026-12-25T17:43:01.919Z"
+      },
+      {
+        "id": "pre_my3a3tip1fj5pp4",
+        "maId": 9301,
+        "name": "LPV Gobo faixa 2",
+        "category": "gobo",
+        "groupId": "grp_my3a3n9b14k3sxx",
+        "perFixture": {
+          "fx_my3a3mn4uxr681": {
+            "GOBO1": 40
+          },
+          "fx_my3a3mn4votdia": {
+            "GOBO1": 40
+          },
+          "fx_my3a3mn4wrv72r": {
+            "GOBO1": 40
+          },
+          "fx_my3a3mn4xdfpd4": {
+            "GOBO1": 40
+          },
+          "fx_my3a3mn4yk16ct": {
+            "GOBO1": 40
+          },
+          "fx_my3a3mn4znvwka": {
+            "GOBO1": 40
+          },
+          "fx_my3a3mn410jld7c": {
+            "GOBO1": 40
+          },
+          "fx_my3a3mn4112u4wg": {
+            "GOBO1": 40
+          },
+          "fx_my3a3mn4121rflk": {
+            "GOBO1": 40
+          },
+          "fx_my3a3mn4139yqb5": {
+            "GOBO1": 40
+          }
+        },
+        "createdAt": "2026-12-25T17:43:02.449Z",
+        "updatedAt": "2026-12-25T17:43:02.449Z"
+      },
+      {
+        "id": "pre_my3a3vbd1gyffs8",
+        "maId": 9302,
+        "name": "LPV Cruzado no centro espelhado",
+        "category": "position",
+        "groupId": "grp_my3a3n9b14k3sxx",
+        "perFixture": {
+          "fx_my3a3mn4uxr681": {
+            "PAN": 53.13,
+            "TILT": 45
+          },
+          "fx_my3a3mn4votdia": {
+            "PAN": 45.785,
+            "TILT": 40.709
+          },
+          "fx_my3a3mn4wrv72r": {
+            "PAN": 36.87,
+            "TILT": 36.87
+          },
+          "fx_my3a3mn4xdfpd4": {
+            "PAN": 23.962,
+            "TILT": 33.289
+          },
+          "fx_my3a3mn4yk16ct": {
+            "PAN": 7.907,
+            "TILT": 31.206
+          },
+          "fx_my3a3mn4znvwka": {
+            "PAN": -7.907,
+            "TILT": 31.206
+          },
+          "fx_my3a3mn410jld7c": {
+            "PAN": -23.962,
+            "TILT": 33.289
+          },
+          "fx_my3a3mn4112u4wg": {
+            "PAN": -36.87,
+            "TILT": 36.87
+          },
+          "fx_my3a3mn4121rflk": {
+            "PAN": -45.785,
+            "TILT": 40.709
+          },
+          "fx_my3a3mn4139yqb5": {
+            "PAN": -53.13,
+            "TILT": 45
+          }
+        },
+        "createdAt": "2026-12-25T17:43:04.777Z",
+        "updatedAt": "2026-12-25T17:43:04.777Z"
+      }
+    ],
+    "effects": [
+      {
+        "id": "efx_my3a3vpo1hq0hej",
+        "maId": 9301,
+        "name": "LPV Circulo",
+        "kind": "circle",
+        "groupId": "grp_my3a3n9b14k3sxx",
+        "bpm": 30,
+        "sizePan": 25,
+        "sizeTilt": 15,
+        "centerPan": 0,
+        "centerTilt": 30,
+        "phase": 360,
+        "distribution": "offset",
+        "reverse": false,
+        "cycles": 1,
+        "low": 0,
+        "high": 100,
+        "colors": [
+          "#ff1a1a",
+          "#ff7a00",
+          "#ffe100"
+        ],
+        "gobos": [
+          0,
+          1,
+          2
+        ]
+      },
+      {
+        "id": "efx_my3a3w7j1i90xr5",
+        "maId": 9302,
+        "name": "LPV Oito",
+        "kind": "eight",
+        "groupId": "grp_my3a3o3a15fe152",
+        "bpm": 24,
+        "sizePan": 30,
+        "sizeTilt": 20,
+        "centerPan": 0,
+        "centerTilt": 30,
+        "phase": 180,
+        "distribution": "offset",
+        "reverse": false,
+        "cycles": 1,
+        "low": 0,
+        "high": 100,
+        "colors": [
+          "#ff1a1a",
+          "#ff7a00",
+          "#ffe100"
+        ],
+        "gobos": [
+          0,
+          1,
+          2
+        ]
+      },
+      {
+        "id": "efx_my3a3wne1js1m82",
+        "maId": 9303,
+        "name": "LPV Onda",
+        "kind": "wave",
+        "groupId": "grp_my3a3n9b14k3sxx",
+        "bpm": 40,
+        "sizePan": 30,
+        "sizeTilt": 20,
+        "centerPan": 0,
+        "centerTilt": 30,
+        "phase": 180,
+        "distribution": "sequence",
+        "reverse": false,
+        "cycles": 1,
+        "low": 0,
+        "high": 100,
+        "colors": [
+          "#ff1a1a",
+          "#ff7a00",
+          "#ffe100"
+        ],
+        "gobos": [
+          0,
+          1,
+          2
+        ]
+      },
+      {
+        "id": "efx_my3a3x3q1kj8vnt",
+        "maId": 9311,
+        "name": "LPV Leque",
+        "kind": "fan",
+        "groupId": "grp_my3a3n9b14k3sxx",
+        "bpm": 20,
+        "sizePan": 40,
+        "sizeTilt": 20,
+        "centerPan": 0,
+        "centerTilt": 30,
+        "phase": 180,
+        "distribution": "offset",
+        "reverse": false,
+        "cycles": 1,
+        "low": 0,
+        "high": 100,
+        "colors": [
+          "#ff1a1a",
+          "#ff7a00",
+          "#ffe100"
+        ],
+        "gobos": [
+          0,
+          1,
+          2
+        ]
+      },
+      {
+        "id": "efx_my3a3xhh1ldpjeb",
+        "maId": 9312,
+        "name": "LPV Cruzado",
+        "kind": "cross",
+        "groupId": "grp_my3a3n9b14k3sxx",
+        "bpm": 30,
+        "sizePan": 40,
+        "sizeTilt": 20,
+        "centerPan": 0,
+        "centerTilt": 45,
+        "phase": 180,
+        "distribution": "offset",
+        "reverse": false,
+        "cycles": 1,
+        "low": 0,
+        "high": 100,
+        "colors": [
+          "#ff1a1a",
+          "#ff7a00",
+          "#ffe100"
+        ],
+        "gobos": [
+          0,
+          1,
+          2
+        ]
+      },
+      {
+        "id": "efx_my3a3xx41my1su5",
+        "maId": 9313,
+        "name": "LPV Chase dim",
+        "kind": "dimchase",
+        "groupId": "grp_my3a3n9b14k3sxx",
+        "bpm": 30,
+        "sizePan": 30,
+        "sizeTilt": 20,
+        "centerPan": 0,
+        "centerTilt": 30,
+        "phase": 180,
+        "distribution": "offset",
+        "reverse": false,
+        "cycles": 1,
+        "low": 0,
+        "high": 100,
+        "colors": [
+          "#ff1a1a",
+          "#ff7a00",
+          "#ffe100"
+        ],
+        "gobos": [
+          0,
+          1,
+          2
+        ]
+      },
+      {
+        "id": "efx_my3a3y8u1n05d6m",
+        "maId": 9314,
+        "name": "LPV Chase cor",
+        "kind": "colorchase",
+        "groupId": "grp_my3a3n9b14k3sxx",
+        "bpm": 40,
+        "sizePan": 30,
+        "sizeTilt": 20,
+        "centerPan": 0,
+        "centerTilt": 30,
+        "phase": 180,
+        "distribution": "offset",
+        "reverse": false,
+        "cycles": 1,
+        "low": 0,
+        "high": 100,
+        "colors": [
+          "#ff1a1a",
+          "#ff7a00",
+          "#ffe100"
+        ],
+        "gobos": [
+          0,
+          1,
+          2
+        ]
+      },
+      {
+        "id": "efx_my3a3ykh1ox2djm",
+        "maId": 9315,
+        "name": "LPV Chase gobo",
+        "kind": "gobochase",
+        "groupId": "grp_my3a3ox016cd7f9",
+        "bpm": 30,
+        "sizePan": 30,
+        "sizeTilt": 20,
+        "centerPan": 0,
+        "centerTilt": 30,
+        "phase": 180,
+        "distribution": "offset",
+        "reverse": false,
+        "cycles": 1,
+        "low": 0,
+        "high": 100,
+        "colors": [
+          "#ff1a1a",
+          "#ff7a00",
+          "#ffe100"
+        ],
+        "gobos": [
+          0,
+          1,
+          2
+        ]
+      }
+    ],
+    "motions": [
+      {
+        "id": "mot_my3a3z7g1puj3d5",
+        "maId": 9320,
+        "name": "LPV Gravado",
+        "space": "stage",
+        "fixtureIds": [
+          "fx_my3a3mn4uxr681",
+          "fx_my3a3mn4votdia",
+          "fx_my3a3mn4wrv72r",
+          "fx_my3a3mn4xdfpd4",
+          "fx_my3a3mn4yk16ct",
+          "fx_my3a3mn4znvwka",
+          "fx_my3a3mn410jld7c",
+          "fx_my3a3mn4112u4wg",
+          "fx_my3a3mn4121rflk",
+          "fx_my3a3mn4139yqb5"
+        ],
+        "points": [
+          {
+            "t": 26,
+            "x": 0,
+            "y": 3.51,
+            "v": {}
+          },
+          {
+            "t": 51,
+            "x": 0.27,
+            "y": 3.49,
+            "v": {}
+          },
+          {
+            "t": 77,
+            "x": 0.27,
+            "y": 3.49,
+            "v": {}
+          },
+          {
+            "t": 102,
+            "x": 0.53,
+            "y": 3.47,
+            "v": {}
+          },
+          {
+            "t": 127,
+            "x": 0.53,
+            "y": 3.47,
+            "v": {}
+          },
+          {
+            "t": 177,
+            "x": 1.06,
+            "y": 3.4,
+            "v": {}
+          },
+          {
+            "t": 201,
+            "x": 1.06,
+            "y": 3.4,
+            "v": {}
+          },
+          {
+            "t": 226,
+            "x": 1.31,
+            "y": 3.36,
+            "v": {}
+          },
+          {
+            "t": 252,
+            "x": 1.31,
+            "y": 3.36,
+            "v": {}
+          },
+          {
+            "t": 300,
+            "x": 1.77,
+            "y": 3.2,
+            "v": {}
+          },
+          {
+            "t": 325,
+            "x": 1.77,
+            "y": 3.2,
+            "v": {}
+          },
+          {
+            "t": 352,
+            "x": 1.99,
+            "y": 3.11,
+            "v": {}
+          },
+          {
+            "t": 377,
+            "x": 1.99,
+            "y": 3.11,
+            "v": {}
+          },
+          {
+            "t": 426,
+            "x": 2.37,
+            "y": 2.91,
+            "v": {}
+          },
+          {
+            "t": 452,
+            "x": 2.37,
+            "y": 2.91,
+            "v": {}
+          },
+          {
+            "t": 476,
+            "x": 2.53,
+            "y": 2.8,
+            "v": {}
+          },
+          {
+            "t": 501,
+            "x": 2.53,
+            "y": 2.8,
+            "v": {}
+          },
+          {
+            "t": 551,
+            "x": 2.77,
+            "y": 2.58,
+            "v": {}
+          },
+          {
+            "t": 576,
+            "x": 2.77,
+            "y": 2.58,
+            "v": {}
+          },
+          {
+            "t": 601,
+            "x": 2.86,
+            "y": 2.45,
+            "v": {}
+          },
+          {
+            "t": 626,
+            "x": 2.86,
+            "y": 2.45,
+            "v": {}
+          },
+          {
+            "t": 676,
+            "x": 2.97,
+            "y": 2.18,
+            "v": {}
+          },
+          {
+            "t": 701,
+            "x": 2.97,
+            "y": 2.18,
+            "v": {}
+          },
+          {
+            "t": 726,
+            "x": 2.99,
+            "y": 2.05,
+            "v": {}
+          },
+          {
+            "t": 751,
+            "x": 2.99,
+            "y": 2.05,
+            "v": {}
+          },
+          {
+            "t": 801,
+            "x": 2.97,
+            "y": 1.76,
+            "v": {}
+          },
+          {
+            "t": 827,
+            "x": 2.97,
+            "y": 1.76,
+            "v": {}
+          },
+          {
+            "t": 851,
+            "x": 2.9,
+            "y": 1.63,
+            "v": {}
+          },
+          {
+            "t": 877,
+            "x": 2.9,
+            "y": 1.63,
+            "v": {}
+          },
+          {
+            "t": 901,
+            "x": 2.84,
+            "y": 1.5,
+            "v": {}
+          },
+          {
+            "t": 926,
+            "x": 2.72,
+            "y": 1.39,
+            "v": {}
+          },
+          {
+            "t": 950,
+            "x": 2.72,
+            "y": 1.39,
+            "v": {}
+          },
+          {
+            "t": 1000,
+            "x": 2.46,
+            "y": 1.14,
+            "v": {}
+          },
+          {
+            "t": 1027,
+            "x": 2.46,
+            "y": 1.14,
+            "v": {}
+          },
+          {
+            "t": 1051,
+            "x": 2.28,
+            "y": 1.03,
+            "v": {}
+          },
+          {
+            "t": 1076,
+            "x": 2.28,
+            "y": 1.03,
+            "v": {}
+          },
+          {
+            "t": 1126,
+            "x": 1.91,
+            "y": 0.85,
+            "v": {}
+          },
+          {
+            "t": 1151,
+            "x": 1.91,
+            "y": 0.85,
+            "v": {}
+          },
+          {
+            "t": 1176,
+            "x": 1.68,
+            "y": 0.77,
+            "v": {}
+          },
+          {
+            "t": 1201,
+            "x": 1.68,
+            "y": 0.77,
+            "v": {}
+          },
+          {
+            "t": 1251,
+            "x": 1.2,
+            "y": 0.63,
+            "v": {}
+          },
+          {
+            "t": 1276,
+            "x": 1.2,
+            "y": 0.63,
+            "v": {}
+          },
+          {
+            "t": 1301,
+            "x": 0.95,
+            "y": 0.59,
+            "v": {}
+          },
+          {
+            "t": 1327,
+            "x": 0.95,
+            "y": 0.59,
+            "v": {}
+          },
+          {
+            "t": 1376,
+            "x": 0.42,
+            "y": 0.52,
+            "v": {}
+          },
+          {
+            "t": 1401,
+            "x": 0.42,
+            "y": 0.52,
+            "v": {}
+          },
+          {
+            "t": 1426,
+            "x": 0.16,
+            "y": 0.5,
+            "v": {}
+          },
+          {
+            "t": 1451,
+            "x": 0.16,
+            "y": 0.5,
+            "v": {}
+          },
+          {
+            "t": 1501,
+            "x": -0.4,
+            "y": 0.52,
+            "v": {}
+          },
+          {
+            "t": 1527,
+            "x": -0.4,
+            "y": 0.52,
+            "v": {}
+          },
+          {
+            "t": 1577,
+            "x": -0.93,
+            "y": 0.57,
+            "v": {}
+          },
+          {
+            "t": 1601,
+            "x": -0.93,
+            "y": 0.57,
+            "v": {}
+          },
+          {
+            "t": 1627,
+            "x": -1.17,
+            "y": 0.63,
+            "v": {}
+          },
+          {
+            "t": 1650,
+            "x": -1.17,
+            "y": 0.63,
+            "v": {}
+          },
+          {
+            "t": 1700,
+            "x": -1.66,
+            "y": 0.74,
+            "v": {}
+          },
+          {
+            "t": 1725,
+            "x": -1.66,
+            "y": 0.74,
+            "v": {}
+          },
+          {
+            "t": 1751,
+            "x": -1.88,
+            "y": 0.83,
+            "v": {}
+          },
+          {
+            "t": 1775,
+            "x": -1.88,
+            "y": 0.83,
+            "v": {}
+          },
+          {
+            "t": 1827,
+            "x": -2.26,
+            "y": 1.03,
+            "v": {}
+          },
+          {
+            "t": 1851,
+            "x": -2.26,
+            "y": 1.03,
+            "v": {}
+          },
+          {
+            "t": 1876,
+            "x": -2.44,
+            "y": 1.12,
+            "v": {}
+          },
+          {
+            "t": 1901,
+            "x": -2.44,
+            "y": 1.12,
+            "v": {}
+          },
+          {
+            "t": 1951,
+            "x": -2.7,
+            "y": 1.36,
+            "v": {}
+          },
+          {
+            "t": 1976,
+            "x": -2.7,
+            "y": 1.36,
+            "v": {}
+          },
+          {
+            "t": 2002,
+            "x": -2.81,
+            "y": 1.5,
+            "v": {}
+          },
+          {
+            "t": 2027,
+            "x": -2.81,
+            "y": 1.5,
+            "v": {}
+          },
+          {
+            "t": 2076,
+            "x": -2.95,
+            "y": 1.76,
+            "v": {}
+          },
+          {
+            "t": 2101,
+            "x": -2.95,
+            "y": 1.76,
+            "v": {}
+          },
+          {
+            "t": 2127,
+            "x": -2.99,
+            "y": 1.9,
+            "v": {}
+          },
+          {
+            "t": 2151,
+            "x": -2.99,
+            "y": 1.9,
+            "v": {}
+          },
+          {
+            "t": 2201,
+            "x": -2.99,
+            "y": 2.16,
+            "v": {}
+          },
+          {
+            "t": 2225,
+            "x": -2.99,
+            "y": 2.16,
+            "v": {}
+          },
+          {
+            "t": 2275,
+            "x": -2.88,
+            "y": 2.43,
+            "v": {}
+          },
+          {
+            "t": 2300,
+            "x": -2.88,
+            "y": 2.43,
+            "v": {}
+          },
+          {
+            "t": 2325,
+            "x": -2.79,
+            "y": 2.56,
+            "v": {}
+          },
+          {
+            "t": 2350,
+            "x": -2.79,
+            "y": 2.56,
+            "v": {}
+          },
+          {
+            "t": 2401,
+            "x": -2.55,
+            "y": 2.8,
+            "v": {}
+          },
+          {
+            "t": 2427,
+            "x": -2.55,
+            "y": 2.8,
+            "v": {}
+          },
+          {
+            "t": 2452,
+            "x": -2.39,
+            "y": 2.91,
+            "v": {}
+          },
+          {
+            "t": 2477,
+            "x": -2.39,
+            "y": 2.91,
+            "v": {}
+          },
+          {
+            "t": 2527,
+            "x": -2.02,
+            "y": 3.11,
+            "v": {}
+          },
+          {
+            "t": 2551,
+            "x": -2.02,
+            "y": 3.11,
+            "v": {}
+          },
+          {
+            "t": 2601,
+            "x": -1.57,
+            "y": 3.27,
+            "v": {}
+          },
+          {
+            "t": 2626,
+            "x": -1.57,
+            "y": 3.27,
+            "v": {}
+          },
+          {
+            "t": 2651,
+            "x": -1.35,
+            "y": 3.34,
+            "v": {}
+          },
+          {
+            "t": 2676,
+            "x": -1.35,
+            "y": 3.34,
+            "v": {}
+          },
+          {
+            "t": 2726,
+            "x": -0.84,
+            "y": 3.45,
+            "v": {}
+          },
+          {
+            "t": 2751,
+            "x": -0.84,
+            "y": 3.45,
+            "v": {}
+          },
+          {
+            "t": 2777,
+            "x": -0.58,
+            "y": 3.47,
+            "v": {}
+          },
+          {
+            "t": 2802,
+            "x": -0.58,
+            "y": 3.47,
+            "v": {}
+          },
+          {
+            "t": 2852,
+            "x": -0.02,
+            "y": 3.51,
+            "v": {}
+          },
+          {
+            "t": 2950,
+            "x": -0.02,
+            "y": 3.51,
+            "v": {}
+          }
+        ],
+        "speed": 1,
+        "smooth": 0.3,
+        "interp": "curve",
+        "loop": false,
+        "reverse": false,
+        "attrs": [
+          "PAN",
+          "TILT"
+        ],
+        "targetHeight": 1.6,
+        "stepMs": 200
+      }
+    ],
+    "macros": [],
+    "scenes": [
+      {
+        "id": "scn_my3a42cq1q1wmmm",
+        "maId": 9321,
+        "name": "LPV Abertura",
+        "category": "Show musical",
+        "executor": "",
+        "cues": [
+          {
+            "id": "cue_my3a42cq1rf6pe3",
+            "name": "Azul parado",
+            "fade": 1.5,
+            "delay": 0,
+            "trig": "go",
+            "trigTime": 1,
+            "items": [
+              {
+                "id": "it_my3a42qd1sw2e64",
+                "groupId": "grp_my3a3n9b14k3sxx",
+                "kind": "preset",
+                "refId": "pre_my3a3qlp18a4ygu"
+              },
+              {
+                "id": "it_my3a42u31tpv5mf",
+                "groupId": "grp_my3a3n9b14k3sxx",
+                "kind": "preset",
+                "refId": "pre_my3a3rdx1av0hre"
+              },
+              {
+                "id": "it_my3a42xu1u9pn7b",
+                "groupId": "grp_my3a3n9b14k3sxx",
+                "kind": "preset",
+                "refId": "pre_my3a3s8f1c7m6tg"
+              }
+            ]
+          },
+          {
+            "id": "cue_my3a431l1v6et06",
+            "name": "Circulo",
+            "fade": 1,
+            "delay": 0,
+            "trig": "go",
+            "trigTime": 1,
+            "items": [
+              {
+                "id": "it_my3a43d81w36gsx",
+                "groupId": "grp_my3a3n9b14k3sxx",
+                "kind": "effect",
+                "refId": "efx_my3a3vpo1hq0hej"
+              }
+            ]
+          },
+          {
+            "id": "cue_my3a43gy1xxhwvw",
+            "name": "Vermelho com chase",
+            "fade": 0.5,
+            "delay": 0,
+            "trig": "time",
+            "trigTime": 4,
+            "items": [
+              {
+                "id": "it_my3a43wj1ypf5yj",
+                "groupId": "grp_my3a3n9b14k3sxx",
+                "kind": "preset",
+                "refId": "pre_my3a3rsm1b2gru8"
+              },
+              {
+                "id": "it_my3a44081zdg3bf",
+                "groupId": "grp_my3a3n9b14k3sxx",
+                "kind": "effect",
+                "refId": "efx_my3a3xx41my1su5"
+              }
+            ]
+          },
+          {
+            "id": "cue_my3a443x20l6p5y",
+            "name": "Beam esquerda",
+            "fade": 1,
+            "delay": 0.5,
+            "trig": "go",
+            "trigTime": 1,
+            "items": [
+              {
+                "id": "it_my3a44ht21cwaqi",
+                "groupId": "grp_my3a3o3a15fe152",
+                "kind": "preset",
+                "refId": "pre_my3a3son1dse0l8"
+              },
+              {
+                "id": "it_my3a44lh228d4nk",
+                "groupId": "grp_my3a3o3a15fe152",
+                "kind": "preset",
+                "refId": "pre_my3a3t3z1e72t54"
+              },
+              {
+                "id": "it_my3a44p72349xwn",
+                "groupId": "grp_my3a3o3a15fe152",
+                "kind": "preset",
+                "refId": "pre_my3a3tip1fj5pp4"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "scn_my3a44zw24kcpze",
+        "maId": 9322,
+        "name": "LPV Final",
+        "category": "Show musical",
+        "executor": "",
+        "cues": [
+          {
+            "id": "cue_my3a44zw255powp",
+            "name": "Leque",
+            "fade": 1,
+            "delay": 0,
+            "trig": "go",
+            "trigTime": 1,
+            "items": [
+              {
+                "id": "it_my3a45dd26hveky",
+                "groupId": "grp_my3a3n9b14k3sxx",
+                "kind": "preset",
+                "refId": "pre_my3a3qlp18a4ygu"
+              },
+              {
+                "id": "it_my3a45h12739qfj",
+                "groupId": "grp_my3a3n9b14k3sxx",
+                "kind": "effect",
+                "refId": "efx_my3a3x3q1kj8vnt"
+              },
+              {
+                "id": "it_my3a45ks28yulec",
+                "groupId": "grp_my3a3n9b14k3sxx",
+                "kind": "effect",
+                "refId": "efx_my3a3y8u1n05d6m"
+              }
+            ]
+          },
+          {
+            "id": "cue_my3a45oi29lnj4j",
+            "name": "Cruzado e gobo",
+            "fade": 0.5,
+            "delay": 0,
+            "trig": "go",
+            "trigTime": 1,
+            "items": [
+              {
+                "id": "it_my3a46042ays4a5",
+                "groupId": "grp_my3a3n9b14k3sxx",
+                "kind": "effect",
+                "refId": "efx_my3a3xhh1ldpjeb"
+              },
+              {
+                "id": "it_my3a465x2bxwxnp",
+                "groupId": "grp_my3a3ox016cd7f9",
+                "kind": "effect",
+                "refId": "efx_my3a3ykh1ox2djm"
+              }
+            ]
+          },
+          {
+            "id": "cue_my3a469m2cdtctr",
+            "name": "Saida",
+            "fade": 2,
+            "delay": 0,
+            "trig": "go",
+            "trigTime": 1,
+            "items": [
+              {
+                "id": "it_my3a46l52dj9k1a",
+                "groupId": "grp_my3a3n9b14k3sxx",
+                "kind": "preset",
+                "refId": "pre_my3a3qyv190t3ye"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "targets": [],
+    "props": []
+  },
+  "profiles": [
+    {
+      "id": "prf_my3a3lik1gbmma",
+      "maker": "SGM",
+      "model": "Giotto Spot 1500",
+      "mode": "LRV 16 bit",
+      "category": "Spot",
+      "shape": "movspot",
+      "mix": "cmy",
+      "footprint": 32,
+      "description": "Canais e faixas medidos no onPC 3.9.63.11.",
+      "channels": [
+        {
+          "attr": "PAN",
+          "name": "Pan",
+          "coarse": 1,
+          "from": -265,
+          "to": 265,
+          "def": 0,
+          "fine": 2
+        },
+        {
+          "attr": "TILT",
+          "name": "Tilt",
+          "coarse": 3,
+          "from": -125,
+          "to": 125,
+          "def": 0,
+          "fine": 4
+        },
+        {
+          "attr": "IRIS",
+          "name": "Íris",
+          "coarse": 5,
+          "from": 100,
+          "to": 0,
+          "def": 100
+        },
+        {
+          "attr": "COLOR1",
+          "name": "Roda de cores",
+          "coarse": 6,
+          "from": 0,
+          "to": 100,
+          "def": 0
+        },
+        {
+          "attr": "GOBO1",
+          "name": "Gobo",
+          "coarse": 7,
+          "from": 0,
+          "to": 100,
+          "def": 0,
+          "slots": [
+            {
+              "name": "Aberto",
+              "dmxFrom": 0,
+              "dmxTo": 50,
+              "value": 0
+            },
+            {
+              "name": "Faixa 1",
+              "dmxFrom": 51,
+              "dmxTo": 101,
+              "value": 20
+            },
+            {
+              "name": "Faixa 2",
+              "dmxFrom": 102,
+              "dmxTo": 152,
+              "value": 40
+            },
+            {
+              "name": "Faixa 3",
+              "dmxFrom": 153,
+              "dmxTo": 203,
+              "value": 60
+            },
+            {
+              "name": "Faixa 4",
+              "dmxFrom": 204,
+              "dmxTo": 255,
+              "value": 80
+            }
+          ]
+        },
+        {
+          "attr": "SHUTTER",
+          "name": "Shutter",
+          "coarse": 8,
+          "from": 0,
+          "to": 100,
+          "def": 70
+        },
+        {
+          "attr": "DIM",
+          "name": "Dimmer",
+          "coarse": 9,
+          "from": 0,
+          "to": 100,
+          "def": 0
+        },
+        {
+          "attr": "FOCUS",
+          "name": "Foco",
+          "coarse": 13,
+          "from": 0,
+          "to": 100,
+          "def": 50
+        },
+        {
+          "attr": "ZOOM",
+          "name": "Zoom",
+          "coarse": 14,
+          "from": 0,
+          "to": 100,
+          "def": 50
+        },
+        {
+          "attr": "FROST",
+          "name": "Frost",
+          "coarse": 16,
+          "from": 0,
+          "to": 100,
+          "def": 0
+        },
+        {
+          "attr": "GOBO2",
+          "name": "Gobo rotativo",
+          "coarse": 23,
+          "from": 0,
+          "to": 100,
+          "def": 0
+        },
+        {
+          "attr": "COLORRGB1",
+          "name": "Ciano (R)",
+          "coarse": 29,
+          "from": 100,
+          "to": 0,
+          "def": 100
+        },
+        {
+          "attr": "COLORRGB2",
+          "name": "Magenta (G)",
+          "coarse": 30,
+          "from": 100,
+          "to": 0,
+          "def": 100
+        },
+        {
+          "attr": "COLORRGB3",
+          "name": "Amarelo (B)",
+          "coarse": 31,
+          "from": 100,
+          "to": 0,
+          "def": 100
+        },
+        {
+          "attr": "CTO",
+          "name": "CTO",
+          "coarse": 32,
+          "from": 0,
+          "to": 100,
+          "def": 0
+        }
+      ]
+    }
+  ]
+}

@@ -7,6 +7,12 @@ interface Job { text: string; shown: string; quiet: number; timeout: number; str
 export interface LinkOptions { timeout?: number; retryBase?: number; maxRetries?: number; keepAlive?: number }
 const res = (command: string, status: CmdStatus, reply = '', error?: string): CmdResult => ({ command, status, reply, error, at: new Date().toISOString() });
 
+/** Junta valores seguidos em uma linha só, para o envio de sequences longas não levar minutos. */
+export const packValues = (lines: string[], max = 10): string[] => {
+  const out: string[] = []; let n = 0;
+  for (const l of lines) { if (/^Fixture [^;]+; Attribute /.test(l) && n && n < max) { out[out.length - 1] += `; ${l}`; n++; } else { out.push(l); n = /^Fixture [^;]+; Attribute /.test(l) ? 1 : 0; } }
+  return out;
+};
 /** Única porta de saída para a mesa. Uma fila, uma resposta por comando, nada é reenviado sozinho. */
 export class MaLink extends EventEmitter {
   info: LinkInfo = { state: 'offline', host: '127.0.0.1', port: 30000, user: 'administrator', loginVerified: false, mode: 'sim', streamErrors: 0 };
@@ -128,7 +134,7 @@ export class MaLink extends EventEmitter {
       if (!/^(Group|Preset) /.test(b.ref)) return { status: 'failed', detail: `${b.ref} já existe. Escolha um número livre.` };
       lines = lines.map(l => (l.startsWith('Store ') ? `${l} /o` : l));
     }
-    for (const l of lines) { const r = await this.push(l); if (r.status !== 'ok') return { status: 'failed', detail: `"${l}": ${r.error}` }; }
+    for (const l of packValues(lines)) { const r = await this.push(l); if (r.status !== 'ok') return { status: 'failed', detail: `"${l}": ${r.error}` }; }
     return (await look()) ? { status: 'created', detail: `${b.ref} criado e conferido.` } : { status: 'failed', detail: `A mesa não confirmou ${b.ref}.` };
   }
   /** Controle contínuo: só o valor mais novo de cada atributo segue para a mesa. */

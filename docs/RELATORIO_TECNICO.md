@@ -1,6 +1,6 @@
 # Relatório técnico: viabilidade e arquitetura
 
-Versão 1.3.1, dezembro de 2026.
+Versão 1.3.2, dezembro de 2026.
 
 ## Conclusão
 
@@ -82,11 +82,18 @@ Show de laboratório com 10 Giotto Spot 1500, por Telnet. Foram criados 15 objet
 | `Store Effect 1.N.1` com o efeito inexistente | **Defeito corrigido.** Responde #14. É preciso `Store Effect 1.N` antes |
 | `At Effect` de um efeito inexistente | A mesa não avisa. O programa passou a conferir as dependências antes |
 | Formas 8 (Sin) e 9 (Cos) | Conferem com o Form Pool |
-| `/trig="time"`, `/trigtime`, `Goto Cue`, `Go Sequence N` em cue | Funcionam |
+| `/trig="time"`, `/trigtime`, `Go Sequence N` em cue | Funcionam |
+| `Goto Cue 1` na última cue para repetir | **Defeito corrigido na 1.3.2.** Pula o último passo e às vezes religa a sequence depois do `Off`. A cue 1 disparada por tempo repete certo e parou em 19 de 19 tentativas |
+| Saída ao vivo, 10 aparelhos, Pan e Tilt | 21 quadros por segundo, resposta mediana de 5 ms. Seguir alvo por 12 s sem falha, desvio final de 0,19° |
+| Liberar programador, alvo e PARAR | Os aparelhos voltam à cena que está rodando |
 | `Off Attribute "TILT"` com seleção | Libera só o atributo pedido |
 | `gma.cmd` com `;` | Funciona |
 
-Ainda falta: importar o plugin e as macros por arquivo, testar Gobo, Zoom e roda de cor, medir a saída ao vivo contínua e o tracking, e testar outras versões.
+Um segundo teste foi feito pela interface do programa: 10 aparelhos, 4 grupos, 9 presets, 8 efeitos, 1 gravação e 2 cenas. Dimmer, cor, íris, frost, zoom, foco e gobo chegaram aos valores pedidos.
+
+Com outra conexão consultando a mesa 11 vezes por segundo, ela deixou de responder a alguns comandos e o programa desligou a saída ao vivo. Evite scripts pesados durante o uso ao vivo.
+
+Ainda falta: importar o plugin e as macros por arquivo, conferir a mira com aparelhos reais e testar outras versões.
 
 A conversão de shows tem relatório próprio: [SHOWFILES.md](SHOWFILES.md).
 
