@@ -48,7 +48,7 @@ test('converter objetos retira só o que a versão não conhece e conta as perda
 });
 test('reconstruir cria comandos, lista as perdas e não promete o resto', () => {
   const o = run(load('grupos.xml', 'sequence.xml', 'macros.xml', 'timecode.xml', 'patch.xml'), V('3.3.4'), 'reconstrucao', AT), lua = o.files['plugins/LP_Reconstruir.lua'] as string;
-  for (const c of ['SelFix Fixture 1', 'SelFix Fixture 11.1', 'Fixture 1 + 2 Attribute', 'At -30.5', 'Store Sequence 1 Cue 2.5 /nc', 'Assign Fade 0.5 Sequence 1 Cue 2.5']) assert.ok(lua.includes(c), c);
+  for (const c of ['SelFix Fixture 1', 'SelFix Fixture 11.1', 'Fixture 1 + 2; Attribute', 'At -30.5', 'Store Sequence 1 Cue 2.5 /nc', 'Assign Fade 0.5 Sequence 1 Cue 2.5']) assert.ok(lua.includes(c), c);
   assert.ok(lua.indexOf('Store Group 1') < lua.indexOf('Store Sequence 1')); assert.match(o.files['macros/LP_Macros.xml'] as string, /início &lt;teste&gt;/); assert.equal(o.confidence, 'baixa'); assert.ok(o.losses.some(x => x.includes('CuePartPresetTiming'))); assert.equal(o.changes.find(c => c.object.startsWith('Timecode'))!.action, 'manual'); assert.ok(o.warnings.some(x => x.includes('Sequence 7'))); assert.ok(o.files['Patch.csv']);
 });
 test('show completo: troca só quatro bytes, e versões antigas são bloqueadas', () => {

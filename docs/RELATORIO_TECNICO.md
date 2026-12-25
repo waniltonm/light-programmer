@@ -1,10 +1,10 @@
 # Relatório técnico: viabilidade e arquitetura
 
-Versão 1.3.0, dezembro de 2026.
+Versão 1.3.1, dezembro de 2026.
 
 ## Conclusão
 
-A integração é viável por dois caminhos independentes: **Telnet** (online) e **plugin Lua com macros XML** (offline). Os dois usam os mesmos comandos, gerados em `src/shared/ma.ts`. Nada foi validado em uma grandMA2 real ou onPC: não havia uma disponível. Esse é o principal risco em aberto.
+A integração é viável por dois caminhos independentes: **Telnet** (online) e **plugin Lua com macros XML** (offline). Os dois usam os mesmos comandos, gerados em `src/shared/ma.ts`. O caminho por Telnet foi validado em um onPC 3.9.63.11 (veja abaixo). A importação do plugin e das macros por arquivo ainda não foi.
 
 ## Repositórios analisados
 
@@ -71,15 +71,22 @@ Trocar o transporte ou o exportador não exige mudar as telas: elas usam apenas 
 | 22, 23. Reconexão e backup | Pronto e testado |
 | 25. Show de laboratório | **Pendente** |
 
-## O que validar primeiro no onPC
+## Validação no onPC 3.9.63.11 (25/12/2026)
 
-1. Texto exato da resposta de login e do prompt por Telnet.
-2. Resposta de `List Group 999` quando o objeto não existe. A proteção contra sobrescrita depende dela.
-3. `Off Attribute "PAN"` com seleção ativa: precisa liberar só Pan.
-4. Formas 8 (seno) e 9 (cosseno) no Form Pool do show.
-5. `/trig="time"` e `/trigtime` em cues.
-6. `Go Sequence N` em cues que disparam efeitos gravados.
-7. Nomes de atributos do perfil real, com `List Attribute`.
+Show de laboratório com 10 Giotto Spot 1500, por Telnet. Foram criados 15 objetos pelo motor do programa: 2 grupos, 3 presets, 5 efeitos nativos, 2 efeitos em cues, 1 gravação, 1 cena e 1 sequence gerada pela conversão de shows. As sequences da cena, da gravação e da conversão foram disparadas, e a saída foi lida com `gma.show.getdmx`.
+
+| Ponto | Resultado |
+|---|---|
+| Login, prompt e `List` de objeto inexistente | Conferem. O erro vem em duas linhas: o comando e depois `Error #N: motivo` |
+| `Fixture 1 + 2 Attribute "X" At v` | **Defeito corrigido.** A mesa aceita, mas só altera o primeiro aparelho. A forma certa é `Fixture 1 + 2; Attribute "X" At v` |
+| `Store Effect 1.N.1` com o efeito inexistente | **Defeito corrigido.** Responde #14. É preciso `Store Effect 1.N` antes |
+| `At Effect` de um efeito inexistente | A mesa não avisa. O programa passou a conferir as dependências antes |
+| Formas 8 (Sin) e 9 (Cos) | Conferem com o Form Pool |
+| `/trig="time"`, `/trigtime`, `Goto Cue`, `Go Sequence N` em cue | Funcionam |
+| `Off Attribute "TILT"` com seleção | Libera só o atributo pedido |
+| `gma.cmd` com `;` | Funciona |
+
+Ainda falta: importar o plugin e as macros por arquivo, testar Gobo, Zoom e roda de cor, medir a saída ao vivo contínua e o tracking, e testar outras versões.
 
 A conversão de shows tem relatório próprio: [SHOWFILES.md](SHOWFILES.md).
 

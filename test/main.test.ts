@@ -26,9 +26,9 @@ test('queda: reconecta e não reenvia o comando em andamento', async () => {
   for (let i = 0; i < 40 && (l.info.state as string) !== 'online'; i++) await wait(50); assert.equal(l.info.state, 'online'); assert.equal(t.log.filter(x => x === 'Go Executor 7').length, 0); assert.equal((await l.send(['List Group']))[0].status, 'ok'); end();
 });
 test('fluxo contínuo junta valores e a parada descarta o resto', async () => {
-  const { t, l, end } = await up('real'); for (let i = 0; i < 200; i++) { l.stream([`Fixture 1 Attribute "PAN" At ${i}`]); await wait(1); } await wait(120);
+  const { t, l, end } = await up('real'); for (let i = 0; i < 200; i++) { l.stream([`Fixture 1; Attribute "PAN" At ${i}`]); await wait(1); } await wait(120);
   const s = t.log.filter(x => /At \d+$/.test(x)); assert.ok(s.length < 60, String(s.length)); assert.match(s.at(-1)!, /At 199$/);
-  l.stream(['Fixture 1 Attribute "PAN" At 5', 'Fixture 2 Attribute "PAN" At 5']); const r = await l.panic(['ClearSelection', 'SelFix Fixture 1', 'Off Attribute "PAN"']); assert.ok(r.every(x => x.status === 'ok')); assert.equal(t.log.at(-1), 'Off Attribute "PAN"'); end();
+  l.stream(['Fixture 1; Attribute "PAN" At 5', 'Fixture 2; Attribute "PAN" At 5']); const r = await l.panic(['ClearSelection', 'SelFix Fixture 1', 'Off Attribute "PAN"']); assert.ok(r.every(x => x.status === 'ok')); assert.equal(t.log.at(-1), 'Off Attribute "PAN"'); end();
 });
 test('banco: salva, histórico, restaura, backup e importação', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lp-')), s = new Store(path.join(dir, 'a.db')), p = demo(); s.save(p); assert.deepEqual(s.load(p.id)!.scenes, p.scenes); const n = s.history(p.id).length; s.save(p); assert.equal(s.history(p.id).length, n);

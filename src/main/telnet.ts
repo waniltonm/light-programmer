@@ -117,7 +117,9 @@ export class MaLink extends EventEmitter {
     if (this.info.mode === 'sim') { await this.send(b.lines); return { status: 'simulated', detail: `${b.lines.length} comandos simulados.` }; }
     if (this.info.mode === 'test') return { status: 'failed', detail: 'O modo teste só permite consultas.' };
     if (this.info.state !== 'online') return { status: 'failed', detail: 'Sem conexão com a mesa.' };
-    const look = async () => { const r = await this.push(`List ${b.ref}`); return r.status === 'unverified' ? null : objectExists(r.reply); };
+    const look = async (ref = b.ref) => { const r = await this.push(`List ${ref}`); return r.status === 'unverified' ? null : objectExists(r.reply); };
+    // A mesa aceita, sem avisar, um preset ou efeito que não existe. Por isso as dependências são conferidas antes.
+    for (const n of b.needs) if ((await look(n)) === false) return { status: 'failed', detail: `${n} não existe na mesa. Crie-o antes.` };
     const before = await look();
     if (before === null) return { status: 'failed', detail: 'A mesa não respondeu à consulta. Nada foi enviado.' };
     let lines = b.lines;

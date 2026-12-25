@@ -10,11 +10,11 @@ const num = (v: number) => String(+v.toFixed(3));
 export const list = (ids: number[]) => [...ids].sort((a, b) => a - b).join(' + ');
 export const COLOR_ATTRS = ['COLORRGB1', 'COLORRGB2', 'COLORRGB3', 'COLOR1'];
 
-/** Monta o mínimo de linhas: aparelhos com o mesmo valor vão juntos. */
+/** Monta o mínimo de linhas: aparelhos com o mesmo valor vão juntos. O ";" é obrigatório: sem ele, o onPC 3.9.63.11 só altera o primeiro aparelho. */
 export function valueLines(perFixture: { fid: number; values: Values }[]): string[] {
   const by = new Map<string, number[]>();
   for (const { fid, values } of perFixture) for (const [a, v] of Object.entries(values)) { const k = `${a}|${num(v)}`; by.set(k, [...(by.get(k) ?? []), fid]); }
-  return [...by].map(([k, ids]) => { const [a, v] = k.split('|'); return `Fixture ${list(ids)} Attribute "${a}" At ${v}`; });
+  return [...by].map(([k, ids]) => { const [a, v] = k.split('|'); return `Fixture ${list(ids)}; Attribute "${a}" At ${v}`; });
 }
 export const releaseLines = (items: { fid: number; attrs: string[] }[]): string[] => {
   const by = new Map<string, number[]>(); for (const { fid, attrs } of items) for (const a of attrs) by.set(a, [...(by.get(a) ?? []), fid]);
@@ -54,7 +54,8 @@ export function effectBlock(c: Ctx, e: Effect): Block {
   const id = `1.${e.maId}`, span = phaseSpan(e), g = c.project.groups.find(x => x.id === e.groupId);
   return {
     type: 'Efeito nativo', name: e.name, ref: `Effect ${id}`, needs: g ? [`Group ${g.maId}`] : [], warnings: pos.length ? [] : ['O grupo não tem aparelhos com Pan/Tilt.'],
-    lines: pos.length ? ['ClearAll', ...lines.flatMap(([attr, form, size, k], i) => [
+    // O efeito precisa existir antes da primeira linha: sem isso, o onPC 3.9.63.11 responde #14 OBJECT DOES NOT EXIST.
+    lines: pos.length ? ['ClearAll', `Store Effect ${id} /nc`, ...lines.flatMap(([attr, form, size, k], i) => [
       ...pos.map(f => `SelFix Fixture ${f.fid}`), `Store Effect ${id}.${i + 1} /o /nc`, `Assign Attribute "${attr}" Effect ${id}.${i + 1}`, `Assign Form ${form} Effect ${id}.${i + 1}`,
       `Assign Effect ${id}.${i + 1} /mode="rel"`, `Assign Effect ${id}.${i + 1} /lowvalue=${num(-size)} /highvalue=${num(size)}`, `Assign Effect ${id}.${i + 1} /speed=${num(e.bpm * k)}`,
       `Assign Effect ${id}.${i + 1} /phase="0..${num(span * k)}"`, `Assign Effect ${id}.${i + 1} /dir="${e.reverse ? '<' : '>'}"`, 'ClearAll']), `Label Effect ${id} "${maName(e.name)}"`] : [],
@@ -164,9 +165,12 @@ export const isQuery = (cmd: string) => splitCommands(cmd).every(p => /^(List|In
 const ansi = /\x1b\[[0-9;?]*[A-Za-z]/g;
 export const clean = (raw: string) => raw.replace(ansi, '').replace(/\r/g, '').split('\n').map(l => l.trimEnd()).join('\n').trim();
 export const PROMPT = /(^|\n)[^\n]{0,80}\][^\n]{0,4}>\s*$|(^|\n)[A-Z][\w/ .]{0,80}>\s*$/;
-export function parseError(raw: string): string | null { const t = clean(raw), m = t.match(/Error\s*(#\d+)?\s*:\s*(.*)/i); return m ? `${m[1] ? `${m[1]}: ` : ''}${m[2]}`.trim() : null; }
+export function parseError(raw: string): string | null {
+  // A mesa responde "Error : <comando>" e, na linha seguinte, "Error #72: <motivo>". O motivo numerado vale mais.
+  const t = clean(raw), m = t.match(/Error\s*(#\d+)\s*:\s*(.*)/i) ?? t.match(/Error\s*()?:\s*(.*)/i); return m ? `${m[1] ? `${m[1]}: ` : ''}${m[2]}`.trim() : null;
+}
 /** Sem resposta conhecida, assume que existe: é o lado seguro para não sobrescrever. */
 export function objectExists(raw: string): boolean { return !(/NO OBJECTS FOUND|DOES NOT EXIST/i.test(clean(raw))); }
 export function parseList(raw: string): { no: string; name: string; line: string }[] {
-  return clean(raw).split('\n').flatMap(line => { const m = line.match(/^\s*(?:(?:Fixture|Channel|Group|Preset|Effect|Sequence|Sequ|Cue|Exec|Executor|Macro)\s+)?(\d+(?:\.\d+)*)\s+(\S.*)$/i); return m ? [{ no: m[1], name: m[2].split(/\s{2,}/)[0].replace(/^"|"$/g, ''), line: line.trim() }] : []; });
+  return clean(raw).split('\n').flatMap(line => { const m = line.match(/^\s*(?:(?:Fixture|Channel|Group|Preset|Effect|Sequence|Sequ|Cue|Exec|Executor|Macro)\s+)?(\d+(?:\.\d+)*)\s+(\S.*)$/i); return m ? [{ no: m[1], name: (m[2].startsWith(`${m[1]} `) ? m[2].slice(m[1].length).trim() : m[2]).split(/\s{2,}/)[0].replace(/^"|"$/g, ''), line: line.trim() }] : []; });
 }

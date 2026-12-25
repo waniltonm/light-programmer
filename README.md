@@ -4,9 +4,9 @@ Programação visual de iluminação para grandMA2, em Windows 10 e 11 (64 bits)
 
 ## Instalar
 
-Baixe `Light-Programmer-Instalador-1.3.0.exe` em [Releases](https://github.com/waniltonm/light-programmer/releases/latest), execute e siga as telas. Não é preciso instalar mais nada. Como o instalador não tem assinatura digital, o Windows pode mostrar "O Windows protegeu o computador": escolha **Mais informações > Executar assim mesmo**.
+Baixe `Light-Programmer-Instalador-1.3.1.exe` em [Releases](https://github.com/waniltonm/light-programmer/releases/latest), execute e siga as telas. Não é preciso instalar mais nada. Como o instalador não tem assinatura digital, o Windows pode mostrar "O Windows protegeu o computador": escolha **Mais informações > Executar assim mesmo**.
 
-Esta versão foi testada com a mesa de treino do programa. Ainda falta validar em uma grandMA2 real ou no onPC: use primeiro um show de laboratório.
+O envio por Telnet foi testado em um onPC 3.9.63.11: grupos, presets, efeitos, gravações e cenas foram criados, disparados e conferidos na saída DMX. A importação de arquivos ainda não foi testada. Use primeiro um show de laboratório.
 
 ## Ambiente 3D
 
@@ -16,7 +16,7 @@ Monta uma versão virtual do local: 101 peças (treliças, palcos, LED, som, ban
 
 O programa cria pacotes para importar na grandMA2 e, em **Converter show**, abre `.show.gz`, exports `.xml` e pacotes `.zip`. Ele identifica a versão, lista o conteúdo, compara com a versão de destino e gera arquivos convertidos com relatório. O original nunca é alterado.
 
-Nenhuma conversão para versão mais antiga é garantida, e a MA não dá suporte a isso. Este módulo ainda não foi testado com um onPC real. Formatos, matriz de compatibilidade, limites e estudo dos projetos: [docs/SHOWFILES.md](docs/SHOWFILES.md).
+Nenhuma conversão para versão mais antiga é garantida, e a MA não dá suporte a isso. Nenhum arquivo convertido foi importado ainda em um onPC real. Formatos, matriz de compatibilidade, limites e estudo dos projetos: [docs/SHOWFILES.md](docs/SHOWFILES.md).
 
 ## Desenvolver
 

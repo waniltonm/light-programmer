@@ -15,7 +15,7 @@ export function startTrainer(port = 0, opt: { password?: string } = {}): Promise
       return rows.length ? rows.map(([k, v]) => `${k.replace(/ (?=\S+$)/, '  ')}  ${v}`).join('\r\n') : 'WARNING, NO OBJECTS FOUND FOR LIST';
     }
     if ((m = c.match(/^Store (.+?)((?: \/\S+)*)$/i))) {
-      const k = norm(m[1]), q = k.match(/^(Effect \d+)\.(\d+)$/); if (q) objects.set(q[1], objects.get(q[1]) ?? ''); const s = k.match(/^(Sequence \d+) Cue/i); if (s) objects.set(s[1], objects.get(s[1]) ?? '');
+      const k = norm(m[1]), q = k.match(/^(Effect \d+)\.(\d+)$/); if (q && !objects.has(q[1])) return 'Error #14: OBJECT DOES NOT EXIST'; const s = k.match(/^(Sequence \d+) Cue/i); if (s) objects.set(s[1], objects.get(s[1]) ?? '');
       objects.set(k, objects.get(k) ?? ''); return '';
     }
     if ((m = c.match(/^Label (.+?) "([^"]*)"$/i))) { const k = norm(m[1]); if (!objects.has(k)) return 'Error #14: OBJECT DOES NOT EXIST'; objects.set(k, m[2]); return ''; }

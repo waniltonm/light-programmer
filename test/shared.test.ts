@@ -5,7 +5,7 @@ import { aim, beamEnd, calibrate, NO_CAL } from '../src/shared/geometry.ts';
 import { FX, loopMs, sampleFx, isNative } from '../src/shared/fx.ts';
 import { duration, sampleMotion, simplify, smoothPoints } from '../src/shared/motion.ts';
 import { LayerStack } from '../src/shared/layers.ts';
-import { effectBlock, macroLines, motionBlock, parseError, PROMPT, releaseLines, validateCommand, valueLines } from '../src/shared/ma.ts';
+import { effectBlock, macroLines, motionBlock, objectExists, parseError, parseList, PROMPT, releaseLines, validateCommand, valueLines } from '../src/shared/ma.ts';
 import { buildPackage, EVERYTHING } from '../src/shared/exporter.ts';
 import type { Fixture, FxKind, Motion } from '../src/shared/types.ts';
 const beam = P[0], ctx = () => ({ project: demo(), profiles: P });
@@ -63,13 +63,13 @@ test('camadas: tracking só controla Pan/Tilt e a liberação volta à base', ()
   assert.deepEqual(s.release('trk'), { a: ['TILT'] }); assert.deepEqual(s.resolve('a'), { PAN: 1, DIM: 50 });
 });
 test('comandos: agrupamento, liberação e validação', () => {
-  assert.deepEqual(valueLines([{ fid: 2, values: { DIM: 50 } }, { fid: 1, values: { DIM: 50 } }]), ['Fixture 1 + 2 Attribute "DIM" At 50']);
+  assert.deepEqual(valueLines([{ fid: 2, values: { DIM: 50 } }, { fid: 1, values: { DIM: 50 } }]), ['Fixture 1 + 2; Attribute "DIM" At 50']);
   assert.deepEqual(releaseLines([{ fid: 1, attrs: ['PAN', 'TILT'] }]), ['ClearSelection', 'SelFix Fixture 1', 'Off Attribute "PAN"', 'Off Attribute "TILT"', 'ClearSelection']);
   assert.ok(validateCommand('Delete Group 1').critical); assert.ok(validateCommand('Go Executor 1; Delete Cue 1').critical); assert.ok(validateCommand('Xyz 1').error); assert.ok(validateCommand('Label Group 1 "x').error); assert.equal(validateCommand('Label Group 1 "a;b"').error, undefined);
   assert.equal(parseError('\x1b[31mError #14: OBJECT DOES NOT EXIST\x1b[0m\r\n[Channel]>'), '#14: OBJECT DOES NOT EXIST'); assert.ok(PROMPT.test('Executing : x\n[Channel]>')); assert.ok(PROMPT.test('ok\nMacros/Global 1>'));
 });
 test('efeito nativo usa linhas por atributo; os demais viram cues', () => {
-  const c = ctx(), b = effectBlock(c, c.project.effects[0]); assert.ok(isNative(c.project.effects[0])); assert.equal(b.ref, 'Effect 1.101');
+  const c = ctx(), b = effectBlock(c, c.project.effects[0]); assert.ok(isNative(c.project.effects[0])); assert.equal(b.ref, 'Effect 1.101'); assert.ok(b.lines.indexOf('Store Effect 1.101 /nc') === 1, 'o efeito existe antes da primeira linha');
   assert.ok(b.lines.includes('Assign Form 8 Effect 1.101.1') && b.lines.includes('Assign Form 9 Effect 1.101.2'));
   const d = effectBlock(c, c.project.effects[1]); assert.equal(d.ref, 'Sequence 120'); assert.equal(d.lines.filter(l => /^Store Cue/.test(l)).length, 6);
 });
@@ -88,4 +88,10 @@ test('biblioteca do 3D: patch sugerido não repete IDs nem endereços', () => {
   const p = demo(), spot = P.find(x => x.id === 'gen-spot')!, n = nextPatch(p.fixtures, P, spot, 60), all = [...p.fixtures, ...n.map((a, i) => ({ ...p.fixtures[0], id: `n${i}`, name: `n${i}`, profileId: spot.id, ...a }))];
   assert.deepEqual(validatePatch(all, P), []); assert.ok(new Set(n.map(a => a.universe)).size > 1);
   assert.equal(shapeOf(spot), 'movspot'); assert.equal(shapeOf({ ...spot, shape: undefined, category: 'Wash' }), 'movwash'); assert.equal(shapeOf(undefined), 'par');
+});
+test('respostas reais do onPC 3.9.63.11 são entendidas', () => {
+  assert.equal(parseError('Executing : \x1b[32mLogin\x1b[37m "x" ""\n\r\x1b[31mError : Login "x" ""\x1b[37m\n\rError #72: COMMAND NOT EXECUTED\n\r\r [Channel]>\x1b[K'), '#72: COMMAND NOT EXECUTED');
+  assert.equal(objectExists('Executing : List Group 9001\n\rWARNING, NO OBJECTS FOUND FOR LIST\n\r\r [Channel]>'), false); assert.equal(parseError("Logged in as User 'x'\n\r\r [Channel]>"), null);
+  assert.deepEqual(parseList('Executing : List Effect\n          No.  Name                Info  \nEffect  1 1    BMP Rainbow Hue            (1)\nEffect 24 24   P/T Circle                 (2)\n [Channel]>').map(x => [x.no, x.name]), [['1', 'BMP Rainbow Hue'], ['24', 'P/T Circle']]);
+  assert.deepEqual(parseList('Fixture  1 GS15LRV6 1   1      -      3 Giotto Spot 1500 LRV 16 bit   1.001  No').map(x => [x.no, x.name]), [['1', 'GS15LRV6 1']]);
 });

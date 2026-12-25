@@ -1,11 +1,11 @@
 # Conversão de shows da grandMA2
 
-Estudo, formatos, matriz e limites do módulo **Converter show** (versão 1.3.0, dezembro de 2026).
+Estudo, formatos, matriz e limites do módulo **Converter show** (versão 1.3.1, dezembro de 2026).
 
 ## Resumo
 
 - A MA não oferece conversão para versão mais antiga. Tudo aqui se apoia em testes publicados por terceiros, nas notas de versão e em arquivos reais.
-- **Nenhum arquivo convertido por este programa foi aberto em um onPC ou mesa.** O computador de desenvolvimento não tem onPC. O teste do botão Copiar e abrir usou um executável falso.
+- **Nenhum arquivo convertido por este programa foi aberto em um onPC ou mesa.** Os comandos da reconstrução de uma sequence de teste foram enviados por Telnet a um onPC 3.9.63.11, e o DMX conferiu. O teste do botão Copiar e abrir usou um executável falso.
 - A confiança começa em baixa ou média. Só vira alta quando uma pessoa marca que abriu e conferiu os seis itens da lista.
 
 ## Projetos estudados
