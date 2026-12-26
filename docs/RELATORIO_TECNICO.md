@@ -1,6 +1,6 @@
 # Relatório técnico: viabilidade e arquitetura
 
-Versão 1.7.0, dezembro de 2026.
+Versão 1.7.1, dezembro de 2026.
 
 ## Conclusão
 
@@ -138,3 +138,9 @@ Timecode, MIDI, MSC, Art-Net, OSC, Ableton, REAPER, Myelin Director, tracking po
 - A mesa recusa a entrada com o erro 22 quando outro usuário está com o Setup aberto.
 - Medido no onPC 3.9.63.11: seis aparelhos de três perfis genéricos criados em 14 s, com ID, endereço, posição e DMX conferidos. Um tipo real de 22 canais foi lido, enviado como cópia e relido: 20 de 20 atributos iguais, com faixas e cores.
 - **Limites:** a rotação dos aparelhos vai zerada; imagens de gobo não são copiadas; atributos sem equivalente conhecido não são enviados e aparecem em um aviso; a mesa não conta canais vazios no fim do modo.
+
+### Busca de mesas na rede (1.7.1)
+
+- O programa abre a porta do Telnet nos endereços da rede local e reconhece a grandMA2 pela saudação. Nenhum comando nem login é enviado.
+- Procura neste computador e em todas as placas de rede com endereço privado. Em redes com mais de 1024 endereços, só nos 254 mais próximos.
+- Só acha mesas com o Telnet ligado e na mesma rede. Medido em duas redes de 254 endereços: cerca de 3,7 s.

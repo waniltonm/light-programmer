@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Store } from './db.ts';
 import { MaLink } from './telnet.ts';
+import { findDesks } from './discover.ts';
 import { startTrainer } from './trainer.ts';
 import type { Api, CALLS } from './api.ts';
 import type { Profile } from '../shared/types.ts';
@@ -55,6 +56,7 @@ function start() {
     openLink: async url => { if (!LINKS.includes(url)) throw new Error('Endereço não permitido.'); await shell.openExternal(url); },
     openLicenses: async () => { shell.showItemInFolder(path.join(path.dirname(process.execPath), 'LICENSES.chromium.html')); },
     reveal: async p => { shell.showItemInFolder(p); },
+    findDesks: port => findDesks(port, process.env.LP_SCAN?.split(',')),
     connect: (a, b, c, d) => link.connect(a, b, c, d), disconnect: async () => link.disconnect(),
     trainer: async () => { trainer ??= await startTrainer(); return link.connect('127.0.0.1', trainer.port, 'treino', 'treino'); },
     setMode: async m => link.setMode(m), send: (c, k) => link.send(c, k), create: (b, o) => link.create(b, o), mirror: async b => link.mirror(b), deskTypes: () => link.deskTypes(), deskType: n => link.deskType(n), deskPatch: (t, a) => link.deskPatch(t, a), panic: r => link.panic(r), release: l => link.release(l),

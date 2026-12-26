@@ -70,3 +70,12 @@ test('patch vai e volta entre o programa e a mesa', async () => {
   const desk = parsePatch((await l.send(['List Fixture']))[0].reply), again = P.planPatch(fx, ps, desk, await l.deskTypes()); assert.deepEqual([again.add.length, again.same.length], [0, 3]);
   const bad = P.planPatch([{ ...fx[0], address: 3 }, { ...fx[0], id: 'z', fid: 50, address: 5 }], ps, desk, await l.deskTypes()); assert.match(bad.blocked[0].why, /já existe na mesa em 2\.1/); assert.match(bad.blocked[1].why, /aparelho 10 da mesa/); await assert.rejects(l.deskPatch(plan.types, plan.add), /mudou desde/); end();
 });
+test('busca reconhece só a grandMA2 na rede', async () => {
+  const { findDesks, isDesk, neighbors } = await import('../src/main/discover.ts'), net = await import('node:net'); const sent: string[] = [], serve = (hello: string, host: string, port = 0) => new Promise<import('node:net').Server>(ok => { const s = net.createServer(c => { c.on('data', d => sent.push(String(d))); c.on('error', () => {}); c.write(hello.slice(0, 20)); setTimeout(() => c.write(hello.slice(20)), 30); }); s.listen(port, host, () => ok(s)); });
+  const art = '\x1b[34mMMMMMMMM               MMMMMMMM               AAA\r\n\x1b[37m [Attribute]>Please login !\r\n'; assert.ok(isDesk(art)); assert.ok(!isDesk('Ubuntu Please login !'));
+  const a = await serve(art, '127.0.0.1'), port = (a.address() as import('node:net').AddressInfo).port, b = await serve('SSH-2.0 qualquer servidor aqui', '127.0.0.2', port);
+  assert.deepEqual((await findDesks(port, ['127.0.0.2', '127.0.0.3', '127.0.0.1'], 400)).map(x => x.host), ['127.0.0.1']); assert.deepEqual(sent, []); a.close(); b.close();
+  const nic = (address: string, netmask: string, internal = false) => [{ address, netmask, family: 'IPv4', internal }], n = (x: object) => neighbors(x as never).map(h => h.host);
+  const l = n({ eth: nic('192.168.1.20', '255.255.255.0') }); assert.equal(l.length, 253); assert.ok(!l.includes('192.168.1.20') && l[0] === '192.168.1.1' && l.at(-1) === '192.168.1.254');
+  const big = n({ eth: nic('10.3.7.9', '255.0.0.0') }); assert.equal(big.length, 253); assert.equal(big[0], '10.3.7.1'); assert.deepEqual(n({ web: nic('8.8.4.4', '255.255.255.0'), lo: nic('127.0.0.1', '255.0.0.0', true) }), []); await assert.rejects(findDesks(0), /Porta/);
+});
