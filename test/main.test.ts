@@ -79,3 +79,9 @@ test('busca reconhece só a grandMA2 na rede', async () => {
   const l = n({ eth: nic('192.168.1.20', '255.255.255.0') }); assert.equal(l.length, 253); assert.ok(!l.includes('192.168.1.20') && l[0] === '192.168.1.1' && l.at(-1) === '192.168.1.254');
   const big = n({ eth: nic('10.3.7.9', '255.0.0.0') }); assert.equal(big.length, 253); assert.equal(big[0], '10.3.7.1'); assert.deepEqual(n({ web: nic('8.8.4.4', '255.255.255.0'), lo: nic('127.0.0.1', '255.0.0.0', true) }), []); await assert.rejects(findDesks(0), /Porta/);
 });
+test('posição do projeto vai para aparelhos que já estão na mesa', async () => {
+  const { placeLines, parseMount } = await import('../src/shared/ma.ts'), { t, l, end } = await up('test'); t.patch.push({ fid: 1, name: 'A 1', no: 3, dmx: 1 }, { fid: 2, name: 'A 2', no: 3, dmx: 9 }); const pos = { x: -4.8, y: 5.6, z: -0.001 }, at = async (n: number) => parseMount((await l.send([`List Fixture ${n}.1`]))[0].reply)!;
+  const cmds = placeLines({ fid: 2, pos, mount: 'floor' }, true); assert.deepEqual(cmds, ['Move3D Fixture 2 At -4.8 5.6 0', 'Rotate3D Fixture 2 At 180 0 0']); assert.equal(placeLines({ fid: 2, pos, mount: 'floor' }, false).length, 1); assert.equal(placeLines({ fid: 2, pos, mount: 'wall' }, true).length, 1);
+  assert.equal((await l.send(cmds))[0].status, 'blocked'); assert.equal((await at(2)).pos.x, 0); l.setMode('real'); assert.ok((await l.send(cmds)).every(r => r.status === 'ok'));
+  assert.deepEqual([(await at(2)).pos, (await at(2)).rot, (await at(1)).pos], [{ x: -4.8, y: 5.6, z: 0 }, { x: 180, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }]); end();
+});

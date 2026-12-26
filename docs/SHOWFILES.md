@@ -1,6 +1,6 @@
 # Conversão de shows da grandMA2
 
-Estudo, formatos, matriz e limites do módulo **Converter show** (versão 1.7.1, dezembro de 2026).
+Estudo, formatos, matriz e limites do módulo **Converter show** (versão 1.7.2, dezembro de 2026).
 
 ## Resumo
 

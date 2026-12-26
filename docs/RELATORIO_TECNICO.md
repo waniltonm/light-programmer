@@ -1,6 +1,6 @@
 # Relatório técnico: viabilidade e arquitetura
 
-Versão 1.7.1, dezembro de 2026.
+Versão 1.7.2, dezembro de 2026.
 
 ## Conclusão
 
@@ -144,3 +144,9 @@ Timecode, MIDI, MSC, Art-Net, OSC, Ableton, REAPER, Myelin Director, tracking po
 - O programa abre a porta do Telnet nos endereços da rede local e reconhece a grandMA2 pela saudação. Nenhum comando nem login é enviado.
 - Procura neste computador e em todas as placas de rede com endereço privado. Em redes com mais de 1024 endereços, só nos 254 mais próximos.
 - Só acha mesas com o Telnet ligado e na mesma rede. Medido em duas redes de 254 endereços: cerca de 3,7 s.
+
+### Posição enviada para o Stage (1.7.2)
+
+- `Move3D Fixture N At x y z` e `Rotate3D Fixture N At x y z` mudam aparelhos já cadastrados, com valores absolutos e sem entrar no Setup. Medido no onPC 3.9.63.11. O programa relê `List Fixture N.1` para conferir.
+- `List Fixture` sem `.1` mostra posição 0,00 mesmo em aparelhos que estão em outro lugar. Ela não serve para conferir a posição.
+- **Não confirmado:** o manual consultado não diz para onde o aparelho aponta com rotação 0. O programa usa 0 para pendurado e 180 em X para o chão, só quando o operador escolhe Posição e montagem. O giro do projeto não é enviado.

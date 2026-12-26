@@ -144,7 +144,7 @@ export function macroLines(c: Ctx, m: MacroObj): { lines: MacroLine[]; errors: s
   return { lines, errors, needs: [...needs] };
 }
 
-const VERBS = 'Assign At Attribute Block Blackout Blind BlindEdit Call Channel Clear ClearActive ClearAll ClearSelection Copy Cue DefGoBack DefGoForward DefGoPause Effect Executor Export Feature Fix Fixture Flash Freeze FullHighlight Go GoBack Goto Group Highlight Info Invert Kill Label Learn List Load LoadNext LoadPrev Lock Login Macro MAtricks Move Next Off On Page Park Pause Plugin Preset PresetType Previous Rate Release SelFix Select Sequence SetUserVar SetVar Solo SpecialMaster Speed Stomp Store StoreLook Swop Temp Timecode Toggle Top Unblock Unpark Update Version View World'.toLowerCase().split(' ');
+const VERBS = 'Assign At Attribute Block Blackout Blind BlindEdit Call Channel Clear ClearActive ClearAll ClearSelection Copy Cue DefGoBack DefGoForward DefGoPause Effect Executor Export Feature Fix Fixture Flash Freeze FullHighlight Go GoBack Goto Group Highlight Info Invert Kill Label Learn List Load LoadNext LoadPrev Lock Login Macro MAtricks Move Move3D Next Off On Page Park Pause Plugin Preset PresetType Previous Rate Release Rotate3D SelFix Select Sequence SetUserVar SetVar Solo SpecialMaster Speed Stomp Store StoreLook Swop Temp Timecode Toggle Top Unblock Unpark Update Version View World'.toLowerCase().split(' ');
 const DANGER = 'Delete Remove NewShow LoadShow DeleteShow SaveShow Shutdown Reboot Restart Import PSR ChangeDest CD EditSetup Logout Telnet Lua'.toLowerCase().split(' ');
 /** Checagem de sintaxe básica. critical = exige confirmação explícita do operador. */
 export function validateCommand(cmd: string): { error?: string; critical: boolean } {
@@ -153,7 +153,7 @@ export function validateCommand(cmd: string): { error?: string; critical: boolea
   if ((t.match(/"/g)?.length ?? 0) % 2) return { error: 'falta fechar as aspas.', critical: false };
   let critical = false;
   for (const part of splitCommands(t)) {
-    const w = part.replace(/^\[[^\]]*\]\s*/, '').match(/^[A-Za-z]+/)?.[0]?.toLowerCase();
+    const w = part.replace(/^\[[^\]]*\]\s*/, '').match(/^[A-Za-z]+(?:3D)?/i)?.[0]?.toLowerCase();
     if (!w) return { error: `"${part}" precisa começar por uma palavra-chave.`, critical };
     if (DANGER.includes(w)) critical = true; else if (!VERBS.includes(w)) return { error: `palavra-chave desconhecida: "${w}".`, critical };
     if (/\/(o|overwrite|remove)\b/i.test(part)) critical = true;
@@ -191,6 +191,10 @@ export interface DeskMount { pos: Vec3; rot: Vec3; panInvert: boolean; tiltInver
 export function parseMount(reply: string): DeskMount | null {
   const N = '(-?[\\d.]+)', F = '(On|Off)', m = new RegExp(`SubFixture\\s.*?\\s\\d{1,3}\\.\\d{3}\\s+${F}\\s+${F}\\s+${F}\\s+${F}\\s+${F}\\s+${N}\\s+${N}\\s+${F}\\s+\\S+\\s+\\d+ \\d+ \\d+\\s+${N}\\s+${N}\\s+${N}\\s+${N}\\s+${N}\\s+${N}`).exec(reply); if (!m) return null;
   const n = (i: number) => +m[i]; return { pos: { x: n(9), y: n(10), z: n(11) }, rot: { x: n(12), y: n(13), z: n(14) }, panInvert: m[2] === 'On', tiltInvert: m[3] === 'On', panOffset: n(6), tiltOffset: n(7) };
+}
+/** Comandos que põem um aparelho já existente no lugar do projeto, no Stage. turn: também acerta pendurado ou no chão. */
+export function placeLines(f: { fid: number; pos: Vec3; mount: string }, turn: boolean): string[] {
+  const n = (v: number) => String(+v.toFixed(2) || 0); return [`Move3D Fixture ${f.fid} At ${n(f.pos.x)} ${n(f.pos.y)} ${n(f.pos.z)}`, ...(turn && f.mount !== 'wall' ? [`Rotate3D Fixture ${f.fid} At ${f.mount === 'floor' ? 180 : 0} 0 0`] : [])];
 }
 /** Grand Master em %, na resposta de "List SpecialMaster 2.1". */
 export const parseMaster = (reply: string): number | null => { const m = /SpecialMaster\s+2\.1\s.*?([\d.]+)%/i.exec(reply); return m ? +m[1] : null; };

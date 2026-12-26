@@ -1,7 +1,7 @@
 import net from 'node:net';
 import { splitCommands } from '../shared/ma.ts';
 export interface TrainType { no: number; name: string; short: string; maker: string; foot: number; mode: string; tree?: string }
-export interface TrainFix { fid: number; name: string; no: number; dmx: number }
+export interface TrainFix { fid: number; name: string; no: number; dmx: number; pos?: number[]; rot?: number[] }
 /** Um tipo de exemplo, no formato em que o onPC 3.9 descreve os dele. */
 const SPOT = [['0~CMD_FIXTURE_TYPE~'], ['1~CMD_DMX_MODULE_COLLECT~'], ['2~CMD_DMX_MODULE~', 'No.=1', 'Name=Main Module', 'BeamAngle=3.00', 'Class=Headmover', 'Beam=Wash'],
   ['3~CMD_CHANNEL_TYPE~', 'Attrib=PAN (Pan)', 'Break=1', 'Coarse=1', 'Fine=2', 'Default=0.00'], ['4~CMD_CHANNEL_FUNCTION~', 'SubAttrib=PAN', 'Wheel=None', 'From=-270.00', 'To=270.00', 'From|DMX=0', 'To|DMX=65535'],
@@ -22,12 +22,14 @@ export function startTrainer(port = 0, opt: { password?: string } = {}): Promise
     if (/^Version/i.test(c)) return 'Mesa de treino do Light Programmer\r\nConsole onPC 3.9.63.11';
     if (/^List FixtureType$/i.test(c) || (dest === 'setup/3' && /^List$/i.test(c))) { const w = [16, 4, 26, 18, 14, 10, 13, 10, 12, 5, 6]; return [tab(['', 'No.', 'LongName', 'ShortName', 'Manufacturer', 'ShortManu', 'DMXFootprint', 'Instances', 'Mode', 'Used', 'Model'], w), ...state.types.map(t => tab([`FixtureType ${t.no}`, t.no, t.name, t.short, t.maker, t.maker, t.foot, 1, t.mode, 0, '[auto]'], w))].join('\r\n'); }
     if (/^List Fixture$/i.test(c) && state.patch.length) return state.patch.map(f => { const t = state.types.find(x => x.no === f.no)!; return `Fixture ${f.fid} ${f.name}  ${f.fid}  -  ${t.no} ${t.name} ${t.mode}  ${Math.floor((f.dmx - 1) / 512) + 1}.${String(((f.dmx - 1) % 512) + 1).padStart(3, '0')}  No  0.00  0.00  0.00  (1)`; }).join('\r\n');
+    if ((m = c.match(/^List Fixture (\d+)\.1$/i)) && state.patch.length) { const f = state.patch.find(x => x.fid === +m![1]), t = f && state.types.find(x => x.no === f.no); return f && t ? `SubFixture ${f.fid} ${f.fid}  -  ${f.name}  ${t.no} ${t.name} ${t.mode}  ${Math.floor((f.dmx - 1) / 512) + 1}.${String(((f.dmx - 1) % 512) + 1).padStart(3, '0')}  On  Off  Off  Off  Off  0.00  0.00  Off  No  255 255 255  ${[...(f.pos ?? [0, 0, 0]), ...(f.rot ?? [0, 0, 0])].map(v => v.toFixed(2)).join('  ')}  No  (1)` : 'WARNING, NO OBJECTS FOUND FOR LIST'; }
+    if ((m = c.match(/^(Move|Rotate)3D Fixture (\d+) At (\S+) (\S+) (\S+)$/i))) { const f = state.patch.find(x => x.fid === +m![2]); if (!f) return `WARNING, NO OBJECTS FOUND FOR ${m[1].toUpperCase()}3D`; f[/^move/i.test(m[1]) ? 'pos' : 'rot'] = m.slice(3, 6).map(Number); return ''; }
     if ((m = c.match(/^ChangeDest (.+)$/i))) { if (m[1] === '/') dest = ''; else if (m[1] === '..') dest = dest.replace(/\/?[^/]*$/, ''); else if (/^EditSetup$/i.test(m[1])) { if (state.inSetup) return 'Error #22: CANNOT ENTER DESTINATION'; dest = 'setup'; } else dest += `/${m[1]}`; return ''; }
     if (dest === 'setup/4' && /^List$/i.test(c)) return 'Layer 1  Auto-Created';
     if ((m = c.match(/^Import "([^"]+)" At (\d+)$/i))) {
       const x = files.get(`${dest === 'setup/3' ? 'library' : 'fixture_layers'}/${m[1]}.xml`); if (!/^setup\/[34]$/.test(dest)) return 'Error #16: RESIZE FORBIDDEN'; if (!x) return 'Error #28: FILE NOT FOUND'; const at = (k: string, s: string) => new RegExp(`${k}="([^"]*)"`).exec(s)?.[1] ?? '';
       if (dest === 'setup/3') { const h = /<FixtureType [^>]*>/.exec(x)![0]; state.types.push({ no: +m[2], name: at('name', h), short: /<short_name>([^<]*)/.exec(x)![1], maker: /<manufacturer>([^<]*)/.exec(x)![1], foot: Math.max(...[...x.matchAll(/(?:coarse|fine)="(\d+)"/g)].map(q => +q[1])), mode: at('mode', h) }); }
-      else for (const q of x.matchAll(/<Fixture index[^>]*>[\s\S]*?<\/Fixture>/g)) state.patch.push({ fid: +at('fixture_id', q[0]), name: at('name', q[0]), no: +/<No>(\d+)/.exec(q[0])![1], dmx: +/<Address>(\d+)/.exec(q[0])![1] });
+      else for (const q of x.matchAll(/<Fixture index[^>]*>[\s\S]*?<\/Fixture>/g)) state.patch.push({ fid: +at('fixture_id', q[0]), name: at('name', q[0]), no: +/<No>(\d+)/.exec(q[0])![1], dmx: +/<Address>(\d+)/.exec(q[0])![1], pos: ['x', 'y', 'z'].map(k => +at(k, /<Location[^>]*>/.exec(q[0])?.[0] ?? '')) });
       return '';
     }
     if ((m = c.match(/^LUA "LPw=io\.open\(gma\.show\.getvar\('PATH'\)\.\.'\/([^']+)'/))) { file = { path: m[1], hex: '' }; return ''; }
