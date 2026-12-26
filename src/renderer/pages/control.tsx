@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { aim } from '../../shared/geometry.ts';
 import { channelOf, colorValues } from '../../shared/profiles.ts';
-import { isNative } from '../../shared/fx.ts';
 import type { PresetCategory, Vec3 } from '../../shared/types.ts';
 import { api, attempt, byIds, get, profileOf, set, setSetting, toast, useP, useS } from '../store.ts';
 import { flash, isTracking, live, progValues, release, setProg, takeDesk, trackPos, useEngine, valuesOf, zero } from '../engine.ts';
@@ -11,6 +10,7 @@ import { type Options, SpaceView } from '../space/view.ts';
 import { applyPreset, CATS, Groups, ProgPanels, PTile } from './create.tsx';
 import { moveTarget, TargetPanels } from './operate.tsx';
 import { pick } from './prepare.tsx';
+import { runOnDesk, stopOnDesk } from '../run.ts';
 
 type Tab = 'prog' | 'presets' | 'cenas' | 'alvo';
 const aimLights = (ids: string[], p: Vec3) => setProg(ids, f => { const pr = profileOf(f), w = get().desk ? valuesOf(f.id) : { ...valuesOf(f.id), ...progValues(f.id) }, a = pr && aim(f, pr, p, w.PAN === undefined ? undefined : { pan: w.PAN, tilt: w.TILT }); return a && { PAN: a.pan, TILT: a.tilt }; });
@@ -34,14 +34,14 @@ function Live3D({ onAim, free, marks }: { onAim: (p: Vec3) => void; free: boolea
 }
 
 interface Run { id: string; name: string; n: number; kind: string }
-const useRuns = (): Run[] => { const p = useP(); return [...p.scenes.map(s => ({ id: s.id, name: s.name, n: s.maId, kind: 'Cena' })), ...p.effects.filter(e => !isNative(e)).map(e => ({ id: e.id, name: e.name, n: e.maId, kind: 'Efeito' })), ...p.motions.map(m => ({ id: m.id, name: m.name, n: m.maId, kind: 'Movimento' }))]; };
+const useRuns = (): Run[] => { const p = useP(); return [...p.scenes.map(s => ({ id: s.id, name: s.name, n: s.maId, kind: 'Cena' })), ...p.effects.map(e => ({ id: e.id, name: e.name, n: e.maId, kind: 'Efeito' })), ...p.motions.map(m => ({ id: m.id, name: m.name, n: m.maId, kind: 'Movimento' }))]; };
 const cmd = (c: string) => void attempt(async () => { const [r] = await api.send([c]); if (r && r.status !== 'ok') toast(r.status === 'simulated' ? 'Modo Simulação: nada foi enviado.' : `${c}: ${r.error || 'sem confirmação da mesa'}`, r.status === 'simulated' ? 'info' : 'bad'); });
 const WHY = 'Conecte à mesa e entre no modo Real.';
 const useReal = () => useS(s => s.link.state === 'online' && s.link.mode === 'real');
 
 function ScenePanels() {
   const runs = useRuns(), real = useReal();
-  return <Panel title="Cenas e efeitos">{runs.length ? <ul className="list small">{runs.map(r => <li key={r.id} className="row"><span>{r.name}<small className="muted">{r.kind}</small></span><Btn icon="play" label={`Dispara ${r.name}`} tip={`Dispara ${r.name} na mesa. De novo, avança para a próxima cue.`} disabled={!real} why={WHY} onClick={() => cmd(`Go Sequence ${r.n}`)} /><Btn icon="stop" label={`Desliga ${r.name}`} tip={`Desliga ${r.name} na mesa.`} disabled={!real} why={WHY} onClick={() => cmd(`Off Sequence ${r.n}`)} /></li>)}</ul> : <p className="muted">As cenas criadas em Cenas aparecem aqui, prontas para disparar.</p>}<p className="muted">Envie os objetos na tela Mesa antes de disparar.</p></Panel>;
+  return <Panel title="Cenas e efeitos">{runs.length ? <ul className="list small">{runs.map(r => <li key={r.id} className="row"><span>{r.name}<small className="muted">{r.kind}</small></span><Btn icon="play" label={`Dispara ${r.name}`} tip={`Roda ${r.name} na mesa. Se ainda não estiver lá, o programa cria antes. De novo, avança para a próxima cue.`} disabled={!real} why={WHY} onClick={() => void runOnDesk(r.id, r.name)} /><Btn icon="stop" label={`Desliga ${r.name}`} tip={`Desliga ${r.name} na mesa.`} disabled={!real} why={WHY} onClick={() => void stopOnDesk(r.id, r.name)} /></li>)}</ul> : <p className="muted">As cenas criadas em Cenas aparecem aqui, prontas para disparar.</p>}<p className="muted">O que ainda não estiver na mesa é criado na primeira vez que você rodar.</p></Panel>;
 }
 function PresetPanels() {
   const p = useP(); return p.presets.length ? <>{(Object.keys(CATS) as PresetCategory[]).map(c => { const l = p.presets.filter(x => x.category === c); return l.length > 0 && <Panel key={c} title={CATS[c]}><div className="tiles">{l.map(x => <PTile key={x.id} p={x} tip={`Aplica ${x.name} nos aparelhos selecionados.`} click={() => applyPreset(x)} />)}</div></Panel>; })}</> : <Panel title="Presets"><p className="muted">Ajuste os aparelhos e use Gravar preset. Os presets aparecem aqui.</p></Panel>;
@@ -69,7 +69,7 @@ function Strip({ name, color, ids }: { name: string; color: string; ids: string[
 }
 function RunStrip({ r }: { r: Run }) {
   const real = useReal(), K = ({ icon, label, tip, c }: { icon: string; label: string; tip: string; c: string }) => <Btn icon={icon} label={`${label} ${r.name}`} tip={tip} disabled={!real} why={WHY} onClick={() => cmd(`${c} Sequence ${r.n}`)} />;
-  return <div className="strip run" style={{ '--c': r.kind === 'Cena' ? '#ffb020' : r.kind === 'Efeito' ? '#38c6d9' : '#e8618c' } as React.CSSProperties}><b title={r.name}>{r.name}</b><output>{r.kind}</output><Btn className="go" icon="play" tip={`Go: dispara ${r.name} ou avança para a próxima cue.`} disabled={!real} why={WHY} onClick={() => cmd(`Go Sequence ${r.n}`)}>Go</Btn><div className="row"><K icon="undo" label="Volta" tip={`Volta uma cue em ${r.name}.`} c="GoBack" /><K icon="pause" label="Pausa" tip={`Pausa ${r.name}.`} c="Pause" /></div><Btn icon="stop" tip={`Desliga ${r.name} na mesa.`} disabled={!real} why={WHY} onClick={() => cmd(`Off Sequence ${r.n}`)}>Off</Btn></div>;
+  return <div className="strip run" style={{ '--c': r.kind === 'Cena' ? '#ffb020' : r.kind === 'Efeito' ? '#38c6d9' : '#e8618c' } as React.CSSProperties}><b title={r.name}>{r.name}</b><output>{r.kind}</output><Btn className="go" icon="play" tip={`Go: dispara ${r.name} ou avança para a próxima cue.`} disabled={!real} why={WHY} onClick={() => void runOnDesk(r.id, r.name)}>Go</Btn><div className="row"><K icon="undo" label="Volta" tip={`Volta uma cue em ${r.name}.`} c="GoBack" /><K icon="pause" label="Pausa" tip={`Pausa ${r.name}.`} c="Pause" /></div><Btn icon="stop" tip={`Desliga ${r.name} na mesa.`} disabled={!real} why={WHY} onClick={() => void stopOnDesk(r.id, r.name)}>Off</Btn></div>;
 }
 const SLOTS = 8;
 function Wing() {

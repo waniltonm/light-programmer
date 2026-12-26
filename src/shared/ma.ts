@@ -1,7 +1,7 @@
 import type { Effect, Fixture, Group, MacroObj, Motion, Preset, Profile, Project, Scene, Values, Vec3 } from './types.ts';
 import { PRESET_POOL } from './types.ts';
 import { capabilities } from './profiles.ts';
-import { FX, isNative, loopMs, periodMs, phaseSpan, sampleFx } from './fx.ts';
+import { bake, isNative, loopMs, periodMs, phaseSpan, sampleFx } from './fx.ts';
 import { duration, motionValues, sampleMotion, smoothPoints } from './motion.ts';
 
 /** Remove o que quebraria a linha de comando da MA2: aspas, ponto e vírgula, $, quebras. */
@@ -71,9 +71,8 @@ function timeline(type: string, name: string, seq: number, steps: { dt: number; 
   }), `Label ${s} "${maName(name)}"`, 'ClearAll'] : [] };
 }
 function bakedEffect(c: Ctx, e: Effect, fixtures: Fixture[]): Block {
-  const warnings: string[] = [], total = loopMs(e), chase = FX[e.kind].group === 'Chase', n = fixtures.length;
-  const per = chase ? (e.kind === 'colorchase' ? e.colors.length : e.kind === 'gobochase' ? e.gobos.length : e.distribution === 'sync' ? Math.max(2, n) : n) : 16;
-  const wanted = Math.round((total / periodMs(e)) * Math.max(1, per)), count = Math.min(MAX_STEPS, wanted);
+  const warnings: string[] = [], total = loopMs(e), n = fixtures.length, { per, fade } = bake(e, n), chase = !fade;
+  const wanted = Math.round((total / periodMs(e)) * per), count = Math.min(MAX_STEPS, wanted);
   if (count < wanted) warnings.push(`Reduzido de ${wanted} para ${count} passos.`);
   const steps = Array.from({ length: n ? count : 0 }, (_, k) => ({ dt: total / count / 1000, fade: chase ? 0 : total / count / 1000, lines: valueLines(fixtures.flatMap((f, i) => { const p = prof(c, f); return p ? [{ fid: f.fid, values: sampleFx(e, p, i, n, (k * total) / count + (chase ? 1 : 0)) }] : []; })) }));
   const useful = steps.some(s => s.lines.length) ? steps : [];

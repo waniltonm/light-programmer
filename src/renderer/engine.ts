@@ -144,6 +144,9 @@ export async function panic() {
   else if (r.every(x => x.status === 'ok')) toast('Controle externo parado e aparelhos liberados na mesa.');
   else toast('Controle externo parado, mas a mesa não confirmou a liberação. Use ClearAll na mesa.', 'bad');
 }
+let hold = 0;
+/** Grava objetos na mesa sem a saída ao vivo no meio. Depois reenvia o que ela controlava, porque a gravação limpa o programmer. */
+export async function quiet<T>(f: () => Promise<T>): Promise<T> { hold++; try { return await f(); } finally { hold--; for (const v of sent.values()) for (const a in v) v[a] = NaN; } }
 let last = performance.now(), lastSend = 0;
 function tick() {
   const t = performance.now(), dt = Math.min(0.1, (t - last) / 1000); if (t - last < 15) return; last = t; let moved = false;
@@ -162,7 +165,7 @@ function tick() {
   }
   if (get().desk && t - deskAt < deskGap + 40) moved = true;
   if (moved) bump();
-  if (t - lastSend >= 45 && canSend()) {
+  if (t - lastSend >= 45 && !hold && canSend()) {
     lastSend = t; const out: { fid: number; values: Values }[] = [];
     for (const id of Object.keys(live.controlled())) { const f = byIds([id])[0]; if (!f || !known(f)) continue; const v = live.resolve(id), o = sent.get(id) ?? {}, d: Values = {}; for (const a in v) if (!(Math.abs(v[a] - o[a]) < 0.05)) d[a] = o[a] = v[a]; sent.set(id, o); if (Object.keys(d).length) out.push({ fid: f.fid, values: d }); }
     if (out.length) api.stream(valueLines(out));

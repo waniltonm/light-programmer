@@ -52,8 +52,8 @@ test('calibração recupera inversão e deslocamento', () => {
   const pts = [{ x: 0, y: 0, z: 0 }, { x: 4, y: 2, z: 0 }, { x: -4, y: 3, z: 0 }].map(t => ({ ...t, ...aim({ ...f, cal }, beam, t)! })), r = calibrate(f, pts);
   assert.ok(r.error! < 0.01, String(r.error)); const t = { x: 2, y: 1, z: 0 }, a = aim({ ...f, cal: r }, beam, t)!, e = beamEnd({ ...f, cal }, a.pan, a.tilt); near(e.x, 2, 0.02); near(e.y, 1, 0.02);
 });
-test('efeitos: 14 tipos, dentro dos limites, contínuos e sem salto na repetição', () => {
-  assert.equal(Object.keys(FX).length, 14);
+test('efeitos: 35 tipos, dentro dos limites, contínuos e sem salto na repetição', () => {
+  assert.equal(Object.keys(FX).length, 35);
   for (const kind of Object.keys(FX) as FxKind[]) for (const distribution of ['sync', 'offset', 'sequence', 'symmetric', 'inverted'] as const) {
     const e = { ...demo().effects[0], kind, distribution }, L = loopMs(e);
     for (let i = 0; i < 6; i++) {
@@ -124,4 +124,14 @@ test('aparece quem mexeu por último em cada atributo', async () => {
   s.remote('a', { PAN: 5, TILT: 2, DIM: 3 }, 3000); assert.equal(s.pick('a', { PAN: 5 }, { PAN: 20 }, 9000, false).PAN, 5); // mexeram lá
   s.touch('a', ['PAN'], 4000); assert.equal(s.pick('a', { PAN: 5 }, { PAN: 20 }, 4000 + HOLD - 1, true).PAN, 20); assert.equal(s.pick('a', { PAN: 5 }, { PAN: 20 }, 4000 + HOLD, true).PAN, 5); // enviando, vale a saída da mesa
   assert.equal(s.pick('a', {}, { ZOOM: 9 }, 99999, true).ZOOM, 9);
+});
+test('todos os efeitos viram passos na mesa', () => {
+  const c = ctx(), base = c.project.effects[0];
+  for (const kind of Object.keys(FX) as FxKind[]) for (const distribution of ['sync', 'symmetric', 'inverted'] as const) {
+    const b = effectBlock(c, { ...base, kind, distribution, low: 0, high: 100, colors: ['#ff0000', '#0000ff'], gobos: [0, 1] }), cues = b.lines.filter(l => /^Store Cue/.test(l)).length; if (b.ref.startsWith('Effect')) continue; if (kind === 'zoompulse' && !b.lines.length) { assert.match(b.warnings.join(), /Nenhum aparelho/); continue; }
+    assert.ok(cues >= 1 && cues <= 64, `${kind}/${distribution}: ${cues} cues`); assert.ok(b.lines.some(l => /Attribute "/.test(l)), kind); assert.ok(!b.lines.join().includes('NaN'), kind);
+  }
+  const dim = (kind: FxKind, n: number, c: number) => Array.from({ length: n }, (_, i) => Math.round(sampleFx({ ...base, kind, distribution: 'offset', low: 0, high: 100, bpm: 60, reverse: false }, beam, i, n, c * 1000 + 1).DIM));
+  assert.deepEqual(dim('altern', 4, 0), [100, 0, 100, 0]); assert.deepEqual(dim('altern', 4, 0.5), [0, 100, 0, 100]); assert.deepEqual(dim('fill', 4, 0.25), [100, 100, 100, 0]); assert.deepEqual(dim('fill', 4, 0.5), [0, 100, 100, 100]); assert.deepEqual(dim('centerout', 4, 0), [0, 100, 100, 0]); assert.deepEqual(dim('centerout', 4, 0.5), [100, 0, 0, 100]);
+  const k = dim('comet', 6, 0.5); assert.ok(k[3] > k[2] && k[2] > k[1] && k[4] === 0, String(k));
 });

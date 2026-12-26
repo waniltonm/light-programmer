@@ -36,7 +36,9 @@ export interface Preset {
   groupId?: string; perFixture: Record<string, Values>; createdAt: string; updatedAt: string;
 }
 
-export type FxKind = 'circle' | 'eight' | 'sweep' | 'fan' | 'diagonal' | 'cross' | 'wave' | 'spiral' | 'random' | 'bounce' | 'poschase' | 'dimchase' | 'colorchase' | 'gobochase';
+export type FxKind = 'circle' | 'eight' | 'sweep' | 'fan' | 'diagonal' | 'cross' | 'wave' | 'spiral' | 'random' | 'bounce' | 'poschase' | 'dimchase' | 'colorchase' | 'gobochase'
+  | 'square' | 'triangle' | 'star' | 'heart' | 'flower' | 'eightv' | 'search' | 'gear' | 'pendulum' | 'zigzag' | 'fountain'
+  | 'altern' | 'fill' | 'centerout' | 'dimwave' | 'pulse' | 'comet' | 'twinkle' | 'rainbow' | 'colorfade' | 'zoompulse';
 export type FxDistribution = 'sync' | 'offset' | 'sequence' | 'symmetric' | 'inverted';
 export interface Effect {
   id: string; maId: number; name: string; kind: FxKind; groupId: string; bpm: number;

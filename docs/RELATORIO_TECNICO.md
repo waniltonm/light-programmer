@@ -1,6 +1,6 @@
 # Relatório técnico: viabilidade e arquitetura
 
-Versão 1.7.2, dezembro de 2026.
+Versão 1.8.0, dezembro de 2026.
 
 ## Conclusão
 
@@ -150,3 +150,11 @@ Timecode, MIDI, MSC, Art-Net, OSC, Ableton, REAPER, Myelin Director, tracking po
 - `Move3D Fixture N At x y z` e `Rotate3D Fixture N At x y z` mudam aparelhos já cadastrados, com valores absolutos e sem entrar no Setup. Medido no onPC 3.9.63.11. O programa relê `List Fixture N.1` para conferir.
 - `List Fixture` sem `.1` mostra posição 0,00 mesmo em aparelhos que estão em outro lugar. Ela não serve para conferir a posição.
 - **Não confirmado:** o manual consultado não diz para onde o aparelho aponta com rotação 0. O programa usa 0 para pendurado e 180 em X para o chão, só quando o operador escolhe Posição e montagem. O giro do projeto não é enviado.
+
+### Rodar e gravar na mesa (1.8.0)
+
+- `Go Sequence N` de uma sequence que não existe responde #72. O programa passou a criar o objeto e as dependências antes de disparar.
+- Um efeito nativo ganha uma sequence de uma cue com o mesmo número, para rodar e parar sozinho.
+- Um objeto com outro nome no mesmo número não é alterado. Um objeto deste projeto que mudou é apagado e recriado, com confirmação.
+- A saída ao vivo para durante a gravação, porque os valores dela entrariam nas cues. Antes do disparo, o programador libera os atributos que o efeito usa.
+- São 35 efeitos. Os 21 novos vão para a mesa em cues, com 2 a 32 passos por ciclo ou conforme o número de aparelhos. O Aleatório passou de 256 para 64 passos.
