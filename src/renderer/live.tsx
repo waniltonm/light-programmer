@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { planPatch, type PatchPlan, noPlace, profileFromDesk, typeTree, type DeskType } from '../shared/patch.ts';
 import { parseMount, parsePatch, placeLines, type DeskFixture, type DeskMount } from '../shared/ma.ts';
 import { type Fixture, type Mount, type Profile, uid } from '../shared/types.ts';
-import { checkLink, type CheckRow } from './engine.ts';
+import { checkLink, reloadPatch, type CheckRow } from './engine.ts';
 import { remount } from '../shared/geometry.ts';
 import { api, attempt, confirm, edit, toast, useP, useS, get, set } from './store.ts';
 import { Btn, Modal, Pick, Seg } from './ui.tsx';
@@ -38,7 +38,7 @@ export async function readPlan(): Promise<PatchPlan | null> {
 }
 export function SendPatch({ plan, close }: { plan: PatchPlan; close: () => void }) {
   const [busy, setBusy] = useState(false), n = plan.add.length, fresh = plan.types.filter(t => t.isNew), lost = fresh.flatMap(t => noPlace(t.profile).map(a => `${a} (${t.profile.model})`)), real = useS(s => s.link.mode === 'real');
-  const go = async () => { setBusy(true); const r = await attempt(() => api.deskPatch(plan.types, plan.add)); setBusy(false); if (!r) return; if (r.missing.length) toast(`A mesa não confirmou os aparelhos ${r.missing.join(', ')}.`, 'bad'); else { toast(`${r.made.length} ${r.made.length === 1 ? 'aparelho criado e conferido' : 'aparelhos criados e conferidos'} na mesa.`); close(); } };
+  const go = async () => { setBusy(true); const r = await attempt(() => api.deskPatch(plan.types, plan.add)); setBusy(false); if (!r) return; if (r.missing.length) toast(`A mesa não confirmou os aparelhos ${r.missing.join(', ')}.`, 'bad'); else { toast(`${r.made.length} ${r.made.length === 1 ? 'aparelho criado e conferido' : 'aparelhos criados e conferidos'} na mesa.`); void reloadPatch(); close(); } };
   return <Modal wide title="Enviar patch para a mesa" close={busy ? () => {} : close}><p>{n} {n === 1 ? 'aparelho novo' : 'aparelhos novos'}, {plan.same.length} já na mesa e {plan.blocked.length} com conflito. Nada que já existe na mesa é alterado.</p>
     {n > 0 && <div className="scroll"><table><thead><tr><th>ID</th><th>Nome</th><th>Endereço</th><th>Tipo na mesa</th></tr></thead><tbody>{plan.add.map(f => { const t = plan.types.find(x => x.profile.id === f.profileId)!; return <tr key={f.id}><td>{f.fid}</td><td>{f.name}</td><td>{f.universe}.{String(f.address).padStart(3, '0')}</td><td>{t.label}{t.isNew ? ' (novo)' : ''}</td></tr>; })}</tbody></table></div>}
     {plan.blocked.length > 0 && <ul className="issues">{plan.blocked.slice(0, 8).map(b => <li key={b.f.id} className="erro">{b.f.name}: {b.why}.</li>)}{plan.blocked.length > 8 && <li>E mais {plan.blocked.length - 8}.</li>}</ul>}

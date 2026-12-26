@@ -3,7 +3,7 @@ import { nameIn, objectExists, sceneBlock } from '../shared/ma.ts';
 import { collect, EVERYTHING } from '../shared/exporter.ts';
 import { isNative } from '../shared/fx.ts';
 import { api, attempt, byIds, confirm, get, seqClash, setSetting, toast } from './store.ts';
-import { quiet, release, valuesOf } from './engine.ts';
+import { outside, quiet, release, valuesOf } from './engine.ts';
 
 /** O que este programa já criou na mesa, para saber se um objeto mudou aqui desde então. */
 const sig = (b: Block) => { let h = 5381; for (const c of b.lines.join('\n')) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0; return h.toString(36); };
@@ -30,6 +30,7 @@ async function go(id: string, name: string, play: boolean) {
   const chain = chainOf(id); if (!chain) return toast(`${name} não foi encontrado neste projeto.`, 'bad'); const top = chain[chain.length - 1], n = Number(top.ref.split(' ')[1]);
   if (seqClash(id, n)) return toast(`${top.ref} também é usada por outro item deste projeto. Troque um dos números.`, 'bad');
   const empty = chain.find(b => !b.lines.length); if (empty) return toast(`${empty.name}: ${empty.warnings[0] ?? 'não gera nada para a mesa.'}`, 'bad');
+  const used = new Set(chain.flatMap(b => b.lines).flatMap(l => [...l.matchAll(/Fixture ([\d+ ]+)/g)].flatMap(m => m[1].split('+').map(Number)))), other = outside().filter(x => x.other && used.has(x.fid)); if (other.length) return toast(`"${name}" usa os IDs ${other.slice(0, 8).map(x => x.fid).join(', ')}, que na mesa são outros aparelhos. Troque os IDs em Aparelhos antes de enviar.`, 'bad');
   const todo: { b: Block; old: boolean }[] = [];
   for (const b of chain) {
     const [r] = await api.send([`List ${b.ref}`]); if (!r || r.status === 'unverified' || r.status === 'blocked') return toast(r?.error ?? 'A mesa não respondeu.', 'bad');

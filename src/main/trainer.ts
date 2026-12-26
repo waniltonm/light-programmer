@@ -40,7 +40,7 @@ export function startTrainer(port = 0, opt: { password?: string } = {}): Promise
     if ((m = c.match(/^LUA "local h=LPo\.handle\('FixtureType (\d+)'/))) return [...(state.types.find(t => t.no === +m![1])?.tree?.split('\n').map(l => `${tag}@${l}`) ?? []), `${tag}@end#`].join('\r\n');
     return null;
   };
-  let tag = '';
+  let tag = '', picked = false;
   const run = (c: string): string => {
     const own = patchCmd(c); if (own !== null) return own; let m: RegExpMatchArray | null;
     if ((m = c.match(/^Login "([^"]*)" "([^"]*)"/i))) return opt.password !== undefined && m[2] !== opt.password ? 'Error #1: LOGIN FAILED' : `Logged in as User '${m[1]}'`;
@@ -57,6 +57,8 @@ export function startTrainer(port = 0, opt: { password?: string } = {}): Promise
     if ((m = c.match(/^Dmx (\d+)\.(\d+) At ([\d.]+)$/i))) { state.dmx[(+m[1] - 1) * 512 + +m[2] - 1] = Math.round(+m[3] * 2.55); return ''; }
     if ((m = c.match(/^(?:Go|Off) (Sequence \d+)$/i)) && !objects.has(norm(m[1]))) return 'Error #72: COMMAND NOT EXECUTED';
     if ((m = c.match(/^Delete ((?:Sequence|Effect) \S+) \/nc$/i))) { const k = norm(m[1]); if (!objects.has(k)) return 'Error #14: OBJECT DOES NOT EXIST'; for (const x of [...objects.keys()]) if (x === k || x.startsWith(`${k} Cue`)) objects.delete(x); return ''; }
+    if (/^SelFix/i.test(c)) picked = true; if (/^Clear(All)?$/i.test(c)) picked = false;
+    if (/^ClearSelection$/i.test(c)) { if (!picked) return 'Error #72: COMMAND NOT EXECUTED'; picked = false; return ''; }
     if (/^(Assign|Clear|Off|On|Go|Goto|At|Attribute|SelFix|Macro|Release|Blackout|Highlight|Set|Stomp)/i.test(c)) return '';
     if ((m = c.match(/^LUA ".*for b=(\d+),(\d+) do.*feedback\('(\w+):'/i))) { const a = +m[1], t = m[3]; return Array.from({ length: +m[2] - a + 1 }, (_, i) => `${t}:${a + i}:${Buffer.from(state.dmx.slice((a + i) * 128, (a + i + 1) * 128)).toString('hex')}#`).join('\r\n'); }
     return 'Error #1: UNKNOWN COMMAND';

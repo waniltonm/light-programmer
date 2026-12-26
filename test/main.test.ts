@@ -85,3 +85,7 @@ test('posição do projeto vai para aparelhos que já estão na mesa', async () 
   assert.equal((await l.send(cmds))[0].status, 'blocked'); assert.equal((await at(2)).pos.x, 0); l.setMode('real'); assert.ok((await l.send(cmds)).every(r => r.status === 'ok'));
   assert.deepEqual([(await at(2)).pos, (await at(2)).rot, (await at(1)).pos], [{ x: -4.8, y: 5.6, z: 0 }, { x: 180, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }]); end();
 });
+test('soltar aparelhos continua quando não há nada selecionado', async () => {
+  const { releaseLines } = await import('../src/shared/ma.ts'), { t, l, end } = await up('real'); t.log.length = 0;
+  const r = await l.release(releaseLines([{ fid: 1, attrs: ['PAN', 'TILT'] }])); assert.ok(r.every(x => x.status === 'ok'), JSON.stringify(r)); assert.equal(r.length, 5); await end();
+});

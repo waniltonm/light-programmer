@@ -1,7 +1,7 @@
 import { Component, useEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { api, attempt, byIds, confirm, createProject, get, openProject, pending, saveNow, set, setSetting, toast, useS, type Page, type Settings } from './store.ts';
-import { deskRate, live, onDmx, panic, releaseAll, setDesk, setOut, startEngine, useEngine } from './engine.ts';
+import { deskRate, live, onDmx, outside, panic, releaseAll, setDesk, setOut, startEngine, useEngine } from './engine.ts';
 import { Btn, Empty, Icon, Modal, Seg, Tips } from './ui.tsx';
 import { GUIDE, NAV, NEWS } from './guide.ts';
 import { keep, restore, sealSession, type Session, watchSession } from './session.ts';
@@ -41,11 +41,13 @@ function Top() {
 const STATE = { offline: 'Desconectado', connecting: 'Conectando', online: 'Conectado', reconnecting: 'Reconectando' };
 /** Rodapé fino: conexão à esquerda, projeto e versão à direita. */
 function Foot() {
-  const link = useS(s => s.link), out = useS(s => s.out), desk = useS(s => s.desk), sv = useS(s => s.saving), p = useS(s => !!s.project), version = useS(s => s.version), [rate, setRate] = useState(0), on = link.state === 'online', virtual = link.user === 'treino';
+  const link = useS(s => s.link), out = useS(s => s.out), desk = useS(s => s.desk), sv = useS(s => s.saving), p = useS(s => !!s.project), version = useS(s => s.version), [rate, setRate] = useState(0), [off, setOff] = useState<ReturnType<typeof outside>>([]), on = link.state === 'online', virtual = link.user === 'treino';
   useEffect(() => { if (!desk) return setRate(0); const h = setInterval(() => setRate(Math.round(deskRate())), 1000); return () => clearInterval(h); }, [desk]);
+  useEffect(() => { const h = setInterval(() => { const n = outside(); setOff(o => (JSON.stringify(o) === JSON.stringify(n) ? o : n)); }, 700); return () => clearInterval(h); }, []);
+  const some = (o: typeof off) => o.slice(0, 8).map(x => x.fid).join(', ') + (o.length > 8 ? '...' : ''), no = off.filter(x => !x.other), other = off.filter(x => x.other);
   return <footer className="status-bar"><button type="button" className={`conn ${link.state}`} data-tip="Mostra a conexão com a mesa. Toque para abrir a tela Mesa." onClick={() => set({ page: 'desk' })}><i />{STATE[link.state]}</button>
     {link.state !== 'offline' && <><span data-tip="Endereço e porta da mesa.">{link.host}:{link.port}</span><span data-tip="Tipo de conexão.">{virtual ? 'Mesa virtual' : 'Telnet'}</span>{on && !virtual && <span data-tip="Usuário conectado na mesa.">{link.user}</span>}</>}<span data-tip="Modo de envio dos comandos.">{{ sim: 'Simulação', test: 'Teste', real: 'Real' }[link.mode]}</span>
-    {desk && <span className="good" data-tip="Leituras da saída da mesa por segundo.">Recebendo {rate}/s</span>}{out && <span className="good" data-tip="Os aparelhos reais recebem o que você faz aqui.">Enviando</span>}<i className="gap" />{p && <span className={sv === 'error' ? 'bad' : ''} data-tip="Estado do projeto neste computador.">{{ saved: 'Salvo', pending: 'Salvando', error: 'Erro ao salvar' }[sv]}</span>}<span data-tip="Versão instalada.">Light Programmer {version}</span></footer>;
+    {desk && <span className="good" data-tip="Leituras da saída da mesa por segundo.">Recebendo {rate}/s</span>}{out && <span className="good" data-tip="Os aparelhos reais recebem o que você faz aqui.">Enviando</span>}{off.length > 0 && <button type="button" className="bad" data-tip={`${no.length ? `Não existem na mesa: ${some(no)}. ` : ''}${other.length ? `Na mesa são outro aparelho: ${some(other)}. ` : ''}Eles só se movem neste programa. Toque para abrir Aparelhos e enviar ou ler o patch.`} onClick={() => set({ page: 'fixtures' })}>{off.length} fora da mesa</button>}<i className="gap" />{p && <span className={sv === 'error' ? 'bad' : ''} data-tip="Estado do projeto neste computador.">{{ saved: 'Salvo', pending: 'Salvando', error: 'Erro ao salvar' }[sv]}</span>}<span data-tip="Versão instalada.">Light Programmer {version}</span></footer>;
 }
 function App() {
   const s = useS(x => x), P = PAGES[s.page], g = GUIDE[s.page], first = !s.settings.seen.includes(s.page) && s.settings.welcomed, guide = s.guide || first; useEffect(() => { document.documentElement.dataset.scale = s.settings.scale; }, [s.settings.scale]);

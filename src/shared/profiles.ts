@@ -39,8 +39,8 @@ export const BUILTIN_PROFILES: Profile[] = [
 /** Desenho 3D do perfil. Sem escolha, usa o tipo do aparelho. */
 export const shapeOf = (p?: Profile): string => p?.shape ?? (!p ? 'par' : channelOf(p, 'PAN') ? { Beam: 'movbeam', Wash: 'movwash' }[p.category] ?? 'movspot' : { Dimmer: 'fresnel', Strobe: 'strobo', Spot: 'elipso', Wash: 'ribalta' }[p.category] ?? 'par');
 /** Próximo ID e próximos endereços livres para n aparelhos iguais. */
-export function nextPatch(fixtures: Fixture[], profiles: Profile[], p: Profile, n: number): { fid: number; universe: number; address: number }[] {
-  let fid = Math.max(0, ...fixtures.map(f => f.fid)), universe = 1, address = 1; const end = (u: number) => fixtures.filter(f => f.universe === u).reduce((m, f) => Math.max(m, f.address + (profiles.find(x => x.id === f.profileId)?.footprint ?? 1)), 1); address = end(1);
+export function nextPatch(fixtures: Fixture[], profiles: Profile[], p: Profile, n: number, desk: { fid: number; universe: number; address: number; foot?: number }[] = []): { fid: number; universe: number; address: number }[] {
+  let fid = Math.max(0, ...fixtures.map(f => f.fid), ...desk.map(d => d.fid)), universe = 1, address = 1; const end = (u: number) => fixtures.filter(f => f.universe === u).reduce((m, f) => Math.max(m, f.address + (profiles.find(x => x.id === f.profileId)?.footprint ?? 1)), desk.filter(d => d.universe === u).reduce((m, d) => Math.max(m, d.address + (d.foot ?? 1)), 1)); address = end(1);
   return Array.from({ length: n }, () => { while (address + p.footprint - 1 > 512) { universe++; address = end(universe); } const r = { fid: ++fid, universe, address }; address += p.footprint; return r; });
 }
 

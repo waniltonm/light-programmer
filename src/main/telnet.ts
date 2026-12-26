@@ -23,6 +23,8 @@ export const packValues = (lines: string[], max = 10): string[] => {
   return out;
 };
 /** Única porta de saída para a mesa. Uma fila, uma resposta por comando, nada é reenviado sozinho. */
+/** Sem nada selecionado, a mesa recusa ClearSelection com #72. O que vem depois, como soltar os aparelhos, precisa continuar. */
+const noSelection = (r: CmdResult): CmdResult => (r.status === 'error' && /^ClearSelection$/i.test(r.command.trim()) && /#72\b/.test(r.error ?? '') ? { ...r, status: 'ok', error: undefined } : r);
 export class MaLink extends EventEmitter {
   info: LinkInfo = { state: 'offline', host: '127.0.0.1', port: 30000, user: 'administrator', loginVerified: false, mode: 'sim', streamErrors: 0 };
   private sock?: net.Socket; private buf = ''; private queue: Job[] = []; private cur?: Job; private password = '';
@@ -135,7 +137,7 @@ export class MaLink extends EventEmitter {
     this.cur = j; this.buf = ''; this.sock.write(j.text + '\r\n'); this.limitT = setTimeout(() => this.finish(false), j.timeout);
   }
   private push(text: string, shown = text, quiet = 30, stream = false, silent = false, full?: Job['full'], wait?: number): Promise<CmdResult> {
-    return new Promise(done => { this.queue.push({ text, shown, quiet, timeout: wait ?? (stream ? 800 : this.o.timeout), stream, full, done: r => { if (!stream && !silent) this.log(r); done(r); } }); this.next(); });
+    return new Promise(done => { this.queue.push({ text, shown, quiet, timeout: wait ?? (stream ? 800 : this.o.timeout), stream, full, done: x => { const r = noSelection(x); if (!stream && !silent) this.log(r); done(r); } }); this.next(); });
   }
   private gate(cmd: string, confirmed: boolean): CmdResult | null {
     const v = validateCommand(cmd);

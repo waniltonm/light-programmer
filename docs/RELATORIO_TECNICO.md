@@ -171,3 +171,11 @@ Timecode, MIDI, MSC, Art-Net, OSC, Ableton, REAPER, Myelin Director, tracking po
 - Medido na saída DMX do onPC 3.9.63.11: círculo com 14 aparelhos, erro mediano de 0,01 m, 90% abaixo de 0,02 m, máximo de 0,92 m quando o alvo passa embaixo do aparelho. Gravação de 22 s com 4 aparelhos (110 cues): mediana de 0,01 m, máximo de 0,46 m, criada em 38 s. Parar agiu em 0,14 s.
 - Um efeito relativo de outra sequence se somava ao movimento (até 2,57 m de erro). A primeira cue agora leva `Stomp`, que segura os efeitos só nos atributos usados: um efeito de dimmer continuou rodando. A mesa desliga a outra sequence quando ela fica toda coberta, e ela não volta sozinha.
 - Em repetição, um desenho fechado não grava a última cue, igual à primeira. Antes parava um passo a cada volta.
+
+### Chegada de aparelhos (1.9.1)
+
+- `src/shared/deskmap.ts` decide se o aparelho do projeto é o mesmo da mesa: ID, número de canais do tipo e endereço ou modelo. Antes bastava o ID, e um projeto novo copiava a saída de outro aparelho com o mesmo número.
+- Mesa sem aparelhos (`NO OBJECTS FOUND`) é diferente de mesa que não informou o patch. No segundo caso, canais todos em zero são ignorados: zero significaria Pan e Tilt no limite.
+- O patch da mesa é lido ao conectar e conferido de novo enquanto faltar algum aparelho: a cada 3 s, e a cada 10 s depois de um minuto. Antes, um aparelho criado depois só respondia ao religar a saída.
+- `ClearSelection` sem nada selecionado dá #72 no onPC. Isso interrompia a liberação e o PARAR, e os valores ficavam no programmer.
+- Pendente: com um efeito rodando na mesa, os aparelhos importados o acompanham, e um efeito relativo se soma ao que vem da Saída ao vivo. Falta medir no onPC se `Stomp` no programmer resolve e como ele é solto.

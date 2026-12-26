@@ -165,3 +165,10 @@ test('movimento segura efeitos da mesa e repete sem pausa', () => {
   const a = cues(m), k = a.findIndex(l => /; Stomp$/.test(l)); assert.equal(a.filter(l => /Stomp/.test(l)).length, 1); assert.match(a[k + 1], /^Store Cue 1 /);
   assert.equal(a.filter(l => /^Store Cue/.test(l)).length, 20); assert.equal(cues({ ...m, loop: false }).filter(l => /^Store Cue/.test(l)).length, 21);
 });
+test('aparelho novo não é confundido com outro da mesa', async () => {
+  const { matchDesk, readRows } = await import('../src/shared/deskmap.ts'), pr = P.find(x => x.id === 'gen-spot')!, f = { ...demo().fixtures[0], fid: 1, profileId: pr.id, universe: 1, address: 1 }, d = { fid: 1, universe: 1, address: 1, type: '3 Outro Modelo 30ch', foot: pr.footprint + 9 };
+  assert.deepEqual(readRows('Executing : List Fixture\nWARNING, NO OBJECTS FOUND FOR LIST'), []); assert.equal(readRows('Fixture  1  '), null);
+  assert.equal(matchDesk(f, pr, undefined), 'absent'); assert.equal(matchDesk(f, pr, d), 'other'); assert.equal(matchDesk(f, pr, { ...d, foot: pr.footprint }), 'same'); assert.equal(matchDesk(f, pr, { ...d, foot: pr.footprint, address: 200 }), 'other');
+  assert.equal(matchDesk(f, pr, { ...d, foot: pr.footprint, address: 200, type: `${pr.model} modo x` }), 'same'); assert.equal(matchDesk(f, pr, { ...d, foot: undefined }), 'same');
+  const n = nextPatch([], P, pr, 2, [{ fid: 14, universe: 1, address: 317, foot: 32 }]); assert.deepEqual(n.map(x => [x.fid, x.address]), [[15, 349], [16, 349 + pr.footprint]]);
+});
