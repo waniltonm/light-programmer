@@ -141,3 +141,22 @@ test('nome do objeto na lista da mesa', async () => {
   assert.equal(nameIn('Sequ 9002 9002  LPT star  On  On  Off', 'Sequence 9002'), 'LPT star'); assert.equal(nameIn('Group 9001 9001  LPT Todos', 'Group 9001'), 'LPT Todos'); assert.equal(nameIn('Position 2.9301 2.9301  LPV Cruzado no centro  Normal', 'Preset 2.9301'), 'LPV Cruzado no centro');
   assert.equal(nameIn('Sequ 19002 19002  Outro  On', 'Sequence 9002'), ''); assert.equal(nameIn('WARNING, NO OBJECTS FOUND FOR LIST', 'Sequence 9002'), '');
 });
+test('trajetória: edição', async () => {
+  const { closePath, cut, insertPoint, nudge, reshape, trimIdle } = await import('../src/shared/motion.ts');
+  const m: Motion = { id: 'm', maId: 5, name: 'x', space: 'stage', fixtureIds: [], points: [0, 1, 2, 3, 4].map(i => ({ t: 100 + i * 1000, x: i, y: 0, v: {} })), speed: 2, smooth: 0, interp: 'linear', loop: true, reverse: false, attrs: ['PAN', 'TILT'], targetHeight: 1.6, stepMs: 100 }, ord = (q: { t: number }[]) => q.every((x, i) => !i || x.t > q[i - 1].t);
+  const a = cut(m, 1500, 'before'), b = cut(m, 1500, 'after'); near(a[0].x, 1.5); near(b.at(-1)!.x, 1.5); assert.equal(a.length, 4); assert.equal(b.length, 3); assert.ok(ord(a) && ord(b)); assert.equal(cut(m, 0, 'after'), m.points); assert.equal(cut(m, 4000, 'before'), m.points);
+  const idle = [{ t: 0, x: 0, y: 0, v: {} }, { t: 900, x: 0, y: 0, v: {} }, { t: 1000, x: 2, y: 0, v: {} }, { t: 1100, x: 3, y: 0, v: {} }, { t: 5000, x: 3, y: 0, v: {} }], tr = trimIdle(idle, 0.1); assert.deepEqual(tr.map(q => q.t), [900, 1000, 1100]);
+  const n = nudge(m.points, 2, 2, 1, 1); near(n[2].y, 1); near(n[1].y, 0.5); near(n[3].y, 0.5); assert.equal(n[0], m.points[0]); assert.equal(nudge(m.points, 2, 2, 1)[1], m.points[1]);
+  assert.deepEqual(reshape(m.points, -1, 1).map(q => q.x), [4, 3, 2, 1, 0]); near(reshape(m.points, 0.5)[0].x, 1);
+  const i = insertPoint(m, 1); assert.equal(i.length, 6); near(i[2].x, 1.5); assert.ok(ord(i)); assert.equal(insertPoint(m, 4).length, 6);
+  const c = closePath(m.points); assert.equal(c.length, 6); near(c.at(-1)!.x, 0); assert.ok(ord(c)); assert.equal(closePath(c), c); const j = nudge(c, 0, 1, 1); near(j[0].x, 1); near(j.at(-1)!.x, 1); near(j[1].x, 1); assert.ok(near(j[2].x, 2) === undefined);
+});
+test('movimento sem aparelhos explica o motivo', () => {
+  const m: Motion = { id: 'm', maId: 5, name: 'x', space: 'stage', fixtureIds: ['excluido'], points: [{ t: 0, x: 0, y: 0, v: {} }, { t: 1000, x: 1, y: 1, v: {} }], speed: 1, smooth: 0, interp: 'linear', loop: false, reverse: false, attrs: ['PAN', 'TILT'], targetHeight: 1.6, stepMs: 200 }, p = demo();
+  const b = motionBlock({ project: p, profiles: P }, m); assert.equal(b.lines.length, 0); assert.match(b.warnings[0], /foram excluídos/);
+});
+test('o facho segue o desenho na altura escolhida', async () => {
+  const { motionValues } = await import('../src/shared/motion.ts'), { beamEnd } = await import('../src/shared/geometry.ts');
+  const p = demo(), f = p.fixtures[0], pr = P.find(x => x.id === f.profileId)!, m: Motion = { id: 'm', maId: 5, name: 'x', space: 'stage', fixtureIds: [f.id], points: [], speed: 1, smooth: 0, interp: 'linear', loop: false, reverse: false, attrs: ['PAN', 'TILT'], targetHeight: 0, stepMs: 200 };
+  for (const targetHeight of [0, 1.6]) for (const [x, y] of [[-3, 1], [0, 3], [4, 2], [5, 7]]) { const v = motionValues({ ...m, targetHeight }, { t: 0, x, y, v: {} }, f, pr), e = beamEnd(f, v.PAN, v.TILT, targetHeight); near(e.x, x, 0.05); near(e.y, y, 0.05); }
+});

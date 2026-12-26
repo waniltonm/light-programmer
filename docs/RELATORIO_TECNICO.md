@@ -1,6 +1,6 @@
 # Relatório técnico: viabilidade e arquitetura
 
-Versão 1.8.0, dezembro de 2026.
+Versão 1.9.0, dezembro de 2026.
 
 ## Conclusão
 
@@ -159,3 +159,12 @@ Timecode, MIDI, MSC, Art-Net, OSC, Ableton, REAPER, Myelin Director, tracking po
 - A saída ao vivo para durante a gravação, porque os valores dela entrariam nas cues. Antes do disparo, o programador libera os atributos que o efeito usa.
 - São 35 efeitos. Os 21 novos vão para a mesa em cues, com 2 a 32 passos por ciclo ou conforme o número de aparelhos. O Aleatório passou de 256 para 64 passos.
 - Medido no onPC 3.9.63.11 com 14 aparelhos, pela interface do programa: sete efeitos e um movimento criados, sete rodados. Os 14 aparelhos mudaram no DMX em todos e pararam no `Off`. Criar levou de 3 a 6 s, e 28 s no Aleatório. A leitura da saída espera durante a criação; antes disso, levava mais que o dobro.
+
+### Gravador (1.9.0)
+
+- Um movimento guarda os aparelhos pelo identificador. Excluir um aparelho e ler o patch de novo cria outro identificador, e o movimento ficava sem aparelhos: nada era enviado e o aviso não dizia o motivo. Agora a exclusão limpa o movimento, a tela avisa e **Usar seleção** troca os aparelhos.
+- A edição fica em funções puras em `src/shared/motion.ts` (`cut`, `trimIdle`, `nudge`, `reshape`, `insertPoint`, `closePath`). O desfazer guarda até 60 estados por movimento, enquanto a tela está aberta.
+- Movimentos novos miram no piso (`targetHeight` 0). Com 1,6 m, a luz no piso passava em mediana a 1,36 m da linha em uma gravação real de 22 s com 14 aparelhos; em 0, fica a menos de 0,01 m. Medido nas cues geradas, com interpolação linear. Não rodado no onPC.
+- Sem a Saída ao vivo, a reprodução do Gravador tem prioridade na tela sobre o que a mesa está rodando.
+- **Loop** repete só a visualização. **Repetir** vale também para a mesa.
+- A mesa virtual aceita e guarda os comandos, mas não simula a saída DMX de cues.

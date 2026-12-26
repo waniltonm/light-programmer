@@ -51,3 +51,33 @@ export function motionValues(m: Motion, pt: MotionPoint, f: Fixture, p: Profile,
   if (pt.color && m.attrs.includes('COLOR')) v = { ...v, ...colorValues(p, pt.color)?.values };
   return clampValues(p, Object.fromEntries(Object.entries(v).filter(([k]) => m.attrs.includes(k) || (k.startsWith('COLOR') && m.attrs.includes('COLOR')))));
 }
+
+/* Edição da trajetória. Todas devolvem uma lista nova e mantêm os tempos em ordem. */
+const near = (a: MotionPoint, b: MotionPoint) => Math.hypot(a.x - b.x, a.y - b.y);
+const rnd = (q: MotionPoint, x: number, y: number): MotionPoint => ({ ...q, x: +x.toFixed(3), y: +y.toFixed(3) });
+/** Ponto do caminho em um instante, contado do começo da gravação. */
+export const pointAt = (m: Motion, ms: number): MotionPoint | undefined => sampleMotion({ ...m, speed: 1, loop: false, reverse: false }, ms)?.p;
+/** Corta o que vem antes ou depois do instante. Devolve a mesma lista se sobrar menos de dois pontos. */
+export function cut(m: Motion, ms: number, side: 'before' | 'after'): MotionPoint[] {
+  const q = pointAt(m, ms); if (!q) return m.points; const t = Math.round(q.t), p = { ...rnd(q, q.x, q.y), t }, out = side === 'before' ? [p, ...m.points.filter(x => x.t > t)] : [...m.points.filter(x => x.t < t), p];
+  return out.length < 2 || out[out.length - 1].t <= out[0].t ? m.points : out;
+}
+/** Tira a espera parada do começo e do fim. */
+export function trimIdle(pts: MotionPoint[], eps: number): MotionPoint[] {
+  const a = pts.findIndex(q => near(q, pts[0]) > eps); if (a < 0) return pts; let b = pts.length - 1; while (b > a && near(pts[b], pts[pts.length - 1]) <= eps) b--; const out = pts.slice(a - 1, Math.min(pts.length, b + 2)); return out.length > 1 ? out : pts;
+}
+/** Leva um ponto para outro lugar e puxa os vizinhos junto, cada vez menos. Em desenho fechado, o começo e o fim andam juntos. */
+export function nudge(pts: MotionPoint[], i: number, x: number, y: number, reach = 0): MotionPoint[] {
+  const dx = x - pts[i].x, dy = y - pts[i].y, n = pts.length - 1, closed = n > 2 && near(pts[0], pts[n]) < 0.001; return pts.map((q, k) => { const e = Math.abs(k - i), d = closed ? Math.min(e, n - e) : e; if (d > reach) return q; const w = 0.5 + 0.5 * Math.cos((Math.PI * d) / (reach + 1)); return rnd(q, q.x + dx * w, q.y + dy * w); });
+}
+/** Aumenta, diminui ou espelha em torno do centro do desenho. */
+export function reshape(pts: MotionPoint[], kx: number, ky = kx): MotionPoint[] {
+  const mid = (k: 'x' | 'y') => (Math.min(...pts.map(q => q[k])) + Math.max(...pts.map(q => q[k]))) / 2, cx = mid('x'), cy = mid('y'); return pts.map(q => rnd(q, cx + (q.x - cx) * kx, cy + (q.y - cy) * ky));
+}
+export function insertPoint(m: Motion, i: number): MotionPoint[] {
+  const k = Math.min(i, m.points.length - 2), a = m.points[k], b = m.points[k + 1]; if (!a || !b || b.t - a.t < 2) return m.points; const q = pointAt(m, (a.t + b.t) / 2 - m.points[0].t)!; return [...m.points.slice(0, k + 1), { ...rnd(q, q.x, q.y), t: Math.round((a.t + b.t) / 2) }, ...m.points.slice(k + 1)];
+}
+/** Volta ao ponto inicial na velocidade média do desenho, para repetir sem salto. */
+export function closePath(pts: MotionPoint[]): MotionPoint[] {
+  const a = pts[0], b = pts[pts.length - 1], gap = near(a, b); if (pts.length < 3 || gap < 0.01) return pts; const len = pts.reduce((s, q, i) => s + (i ? near(q, pts[i - 1]) : 0), 0), dt = Math.min(3000, Math.max(200, ((b.t - a.t) * gap) / (len || 1))); return [...pts, { ...a, t: Math.round(b.t + dt) }];
+}

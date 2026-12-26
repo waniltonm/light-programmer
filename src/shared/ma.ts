@@ -85,7 +85,8 @@ export function motionBlock(c: Ctx, m: Motion): Block {
   const fx = m.fixtureIds.flatMap(id => c.project.fixtures.find(f => f.id === id) ?? []), prev: Record<string, Values> = {};
   const count = total ? Math.ceil(total / step) + 1 : 0, dt = count > 1 ? total / (count - 1) / 1000 : 0;
   const steps = Array.from({ length: count }, (_, k) => { const s = sampleMotion({ ...m, loop: false }, (k * total) / (count - 1), pts)!; return { dt, fade: m.interp === 'hold' ? 0 : dt, lines: valueLines(fx.flatMap(f => { const p = prof(c, f); if (!p) return []; const v = motionValues(m, s.p, f, p, prev[f.id]); prev[f.id] = v; return [{ fid: f.fid, values: v }]; })) }; });
-  if (!steps.some(s => s.lines.length)) warnings.push('A gravação não gera valores para os aparelhos escolhidos.');
+  if (!fx.length) warnings.push('Os aparelhos deste movimento foram excluídos do projeto. Abra o Gravador, em Editar, e escolha outros.');
+  else if (!steps.some(s => s.lines.length)) warnings.push('A gravação não gera valores para os aparelhos escolhidos.');
   return timeline('Movimento', m.name, m.maId, steps.some(s => s.lines.length) ? steps : [], m.loop, warnings);
 }
 export function sceneBlock(c: Ctx, s: Scene): Block {

@@ -5,7 +5,7 @@ import { clamp, type Effect, type Fixture, type Motion, type MotionPoint, type T
 import { aim } from '../shared/geometry.ts';
 import { channelOf, capabilities, clampValues, colorValues, fromDmx } from '../shared/profiles.ts';
 import { sampleFx } from '../shared/fx.ts';
-import { motionValues, sampleMotion, smoothPoints } from '../shared/motion.ts';
+import { duration, motionValues, sampleMotion, smoothPoints } from '../shared/motion.ts';
 import { parseMaster, parsePatch, releaseLines, valueLines } from '../shared/ma.ts';
 import { api, byIds, get, profileOf, set, toast } from './store.ts';
 
@@ -31,7 +31,8 @@ const beats: number[] = [];
 /** Leituras da mesa por segundo. */
 export const deskRate = () => { const t = performance.now(); return beats.filter(b => t - b < 2000).length / 2; };
 export const valuesOf = (id: string): Values => {
-  const own = live.resolve(id), show = preview?.get(id); if (!get().desk) return { ...own, ...show }; const d = deskOf(id); if (!d) return { ...own, ...show };
+  // Sem envio, o movimento em reprodução aparece inteiro, mesmo com um efeito rodando na mesa.
+  const own = live.resolve(id), mov = motion && !get().out ? live.layers.get('motion')?.values.get(id) : undefined, show = mov ? { ...Object.fromEntries(Object.keys(mov).map(a => [a, own[a]])), ...preview?.get(id) } : preview?.get(id); if (!get().desk) return { ...own, ...show }; const d = deskOf(id); if (!d) return { ...own, ...show };
   // Com a Saída ao vivo ligada, o dimmer da mesa já inclui o Grand Master dela.
   return { ...sync.pick(id, d, own, performance.now(), get().out), ...(get().out && d.DIM !== undefined ? { DIM: d.DIM } : {}), ...show };
 };
@@ -120,6 +121,12 @@ export const progValues = (id: string): Values => live.layers.get('prog')?.value
 export function flash(ids: string[], on: boolean) { if (!on) { void release('flash', ids); return; } for (const f of byIds(ids)) { const p = profileOf(f), v = p && clampValues(p, { DIM: 100 }); if (v?.DIM !== undefined) live.set('flash', 'Flash', 8, f.id, v); } bump(); }
 export const setPreviewFx = (e: Effect | null) => { fx = e && { e, t0: fx?.e.id === e.id ? fx.t0 : performance.now() }; preview = null; bump(); };
 export function playMotion(m: Motion | null) { if (!m) { motion = null; void release('motion'); return; } if (motion && motion.m.id !== m.id) void release('motion'); motion = { m, pts: smoothPoints(m.points, m.smooth), t0: performance.now(), at: 0, paused: false }; bump(); }
+/** Põe o movimento parado em um instante, para conferir ou cortar. */
+export function seekMotion(m: Motion, at: number) { if (motion && motion.m.id !== m.id) void release('motion'); const pts = smoothPoints(m.points, m.smooth), r = sampleMotion({ ...m, loop: false }, at, pts); motion = { m, pts, t0: performance.now() - at, at, paused: true }; if (r) driveMotion(m, r.p); else bump(); }
+/** Repete a visualização sem mudar o movimento nem o que vai para a mesa. */
+let again = false;
+export const motionLoops = () => again;
+export function loopMotion(on: boolean) { again = on; if (motion && !on && !motion.m.loop) { const D = duration(motion.m) / motion.m.speed; if (D && motion.at > D) { motion.at %= D; motion.t0 = performance.now() - motion.at; } } bump(); }
 export const pauseMotion = () => { if (!motion) return; motion.paused = !motion.paused; motion.t0 = performance.now() - motion.at; bump(); };
 /** Durante a gravação, os aparelhos acompanham a mão do operador. */
 export const driveMotion = (m: Motion, p: MotionPoint) => { for (const f of byIds(m.fixtureIds)) { const pr = profileOf(f); if (pr) live.set('motion', 'Gravador', 3, f.id, motionValues(m, p, f, pr, live.layers.get('motion')?.values.get(f.id))); } bump(); };
@@ -151,7 +158,7 @@ let last = performance.now(), lastSend = 0;
 function tick() {
   const t = performance.now(), dt = Math.min(0.1, (t - last) / 1000); if (t - last < 15) return; last = t; let moved = false;
   if (fx) { const f = byIds(get().project?.groups.find(g => g.id === fx!.e.groupId)?.fixtureIds ?? []); preview = new Map(f.flatMap((x, i) => { const p = profileOf(x); return p ? [[x.id, { ...(live.resolve(x.id).DIM === undefined && fx!.e.kind !== 'dimchase' ? { DIM: 100 } : {}), ...(live.resolve(x.id).PAN === undefined && capabilities(p).has('position') ? { PAN: fx!.e.centerPan, TILT: fx!.e.centerTilt } : {}), ...sampleFx(fx!.e, p, i, f.length, t - fx!.t0) }] as [string, Values]] : []; })); moved = true; }
-  if (motion && !motion.paused) { motion.at = t - motion.t0; const r = sampleMotion(motion.m, motion.at, motion.pts); if (r) { driveMotion(motion.m, r.p); if (r.done) motion.paused = true; } moved = true; }
+  if (motion && !motion.paused) { motion.at = t - motion.t0; const r = sampleMotion(again ? { ...motion.m, loop: true } : motion.m, motion.at, motion.pts); if (r) { driveMotion(motion.m, r.p); if (r.done) motion.paused = true; } moved = true; }
   for (const k of tracks.values()) {
     const g = k.target, goal = { x: g.pos.x + g.offset.x, y: g.pos.y + g.offset.y, z: g.pos.z + g.offset.z }; k.hist.push({ t, p: goal });
     while (k.hist.length > 1 && k.hist[1].t <= t - g.delay * 1000) k.hist.shift();
