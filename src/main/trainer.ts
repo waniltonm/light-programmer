@@ -1,15 +1,47 @@
 import net from 'node:net';
 import { splitCommands } from '../shared/ma.ts';
+export interface TrainType { no: number; name: string; short: string; maker: string; foot: number; mode: string; tree?: string }
+export interface TrainFix { fid: number; name: string; no: number; dmx: number }
+/** Um tipo de exemplo, no formato em que o onPC 3.9 descreve os dele. */
+const SPOT = [['0~CMD_FIXTURE_TYPE~'], ['1~CMD_DMX_MODULE_COLLECT~'], ['2~CMD_DMX_MODULE~', 'No.=1', 'Name=Main Module', 'BeamAngle=3.00', 'Class=Headmover', 'Beam=Wash'],
+  ['3~CMD_CHANNEL_TYPE~', 'Attrib=PAN (Pan)', 'Break=1', 'Coarse=1', 'Fine=2', 'Default=0.00'], ['4~CMD_CHANNEL_FUNCTION~', 'SubAttrib=PAN', 'Wheel=None', 'From=-270.00', 'To=270.00', 'From|DMX=0', 'To|DMX=65535'],
+  ['3~CMD_CHANNEL_TYPE~', 'Attrib=TILT (Tilt)', 'Break=1', 'Coarse=3', 'Default=0.00'], ['4~CMD_CHANNEL_FUNCTION~', 'SubAttrib=TILT', 'Wheel=None', 'From=-135.00', 'To=135.00', 'From|DMX=0', 'To|DMX=255'],
+  ['3~CMD_CHANNEL_TYPE~', 'Attrib=DIM (Dim)', 'Break=1', 'Coarse=4', 'Default=0.00'], ['4~CMD_CHANNEL_FUNCTION~', 'SubAttrib=DIM', 'Wheel=None', 'From=0.00', 'To=100.00', 'From|DMX=0', 'To|DMX=255'],
+  ['3~CMD_CHANNEL_TYPE~', 'Attrib=COLOR1 (C1)', 'Break=1', 'Coarse=5', 'Default=0.00'], ['4~CMD_CHANNEL_FUNCTION~', 'SubAttrib=COLOR1', 'Wheel=C1 - Select 1', 'From=0.00', 'To=50.00', 'From|DMX=0', 'To|DMX=127'], ['5~CMD_CHANNEL_SET~', 'Name=open', 'From=0.00', 'To=25.00', 'From|DMX=0', 'To|DMX=63', 'Slot|No=1'], ['5~CMD_CHANNEL_SET~', 'Name=red', 'From=25.00', 'To=50.00', 'From|DMX=64', 'To|DMX=127', 'Slot|No=2'], ['4~CMD_CHANNEL_FUNCTION~', 'SubAttrib=COLOR1_SPIN', 'Wheel=None', 'From=50.00', 'To=100.00', 'From|DMX=128', 'To|DMX=255'],
+  ...[1, 2, 3].flatMap(i => [['3~CMD_CHANNEL_TYPE~', `Attrib=COLORRGB${i} (${'RGB'[i - 1]})`, 'Break=1', `Coarse=${5 + i}`, 'Default=100.00'], ['4~CMD_CHANNEL_FUNCTION~', `SubAttrib=COLORRGB${i}`, 'Wheel=None', 'From=100.00', 'To=0.00', 'From|DMX=0', 'To|DMX=255']]),
+  ['1~CMD_DMX_MODULE_INSTANCE_COLLECT~'], ['2~CMD_DMX_MODULE_INSTANCE~', 'No.=1', 'Module|Type=Main Module', 'Patch=1'], ['1~CMD_WHEEL_COLLECT~'], ['2~CMD_WHEEL~', 'No.=1', 'Name=C1 - Select', 'SubAttrib=COLOR1'], ['3~CMD_WHEEL_SLOT~', 'No.=1', 'Media Name=open', 'Color=255 255 255'], ['3~CMD_WHEEL_SLOT~', 'No.=2', 'Media Name=red', 'Color=178 33 38']].map(([h, ...p]) => h + p.join('\t')).join('\n');
 /** Mesa de treino: imita o diálogo Telnet para praticar e testar. NÃO reproduz a grandMA2 real. */
-export function startTrainer(port = 0, opt: { password?: string } = {}): Promise<{ port: number; log: string[]; objects: Map<string, string>; close: () => void; dropAll: () => void; mute: boolean; dmx: Uint8Array }> {
+export function startTrainer(port = 0, opt: { password?: string } = {}): Promise<{ port: number; log: string[]; objects: Map<string, string>; close: () => void; dropAll: () => void; mute: boolean; dmx: Uint8Array; types: TrainType[]; patch: TrainFix[]; inSetup: boolean }> {
   const objects = new Map<string, string>(), log: string[] = [], socks = new Set<net.Socket>();
   const norm = (s: string) => s.replace(/\bEffect 1\.(\d+)/i, 'Effect $1').replace(/\bMacro 1\.(\d+)/i, 'Macro $1').replace(/^Cue (\S+) (Sequence \d+)$/i, '$2 Cue $1');
   for (let i = 1; i <= 24; i++) objects.set(`Fixture ${i}`, `Aparelho ${i}`);
   for (const [k, v] of [['Group 1', 'Beams'], ['Group 2', 'Wash'], ['Preset 2.1', 'Centro'], ['Preset 4.1', 'Azul'], ['Effect 1', 'Circle'], ['Sequence 1', 'Main'], ['Macro 1', 'Clear'], ['Executor 1', 'Main']]) objects.set(k, v);
-  const run = (c: string): string => {
+  let file: { path: string; hex: string } | null = null, dest = ''; const files = new Map<string, string>(), tab = (r: (string | number)[], w: number[]) => r.map((x, i) => String(x).padEnd(w[i])).join('  ');
+  const patchCmd = (c: string): string | null => {
     let m: RegExpMatchArray | null;
+    if (/^Version/i.test(c)) return 'Mesa de treino do Light Programmer\r\nConsole onPC 3.9.63.11';
+    if (/^List FixtureType$/i.test(c) || (dest === 'setup/3' && /^List$/i.test(c))) { const w = [16, 4, 26, 18, 14, 10, 13, 10, 12, 5, 6]; return [tab(['', 'No.', 'LongName', 'ShortName', 'Manufacturer', 'ShortManu', 'DMXFootprint', 'Instances', 'Mode', 'Used', 'Model'], w), ...state.types.map(t => tab([`FixtureType ${t.no}`, t.no, t.name, t.short, t.maker, t.maker, t.foot, 1, t.mode, 0, '[auto]'], w))].join('\r\n'); }
+    if (/^List Fixture$/i.test(c) && state.patch.length) return state.patch.map(f => { const t = state.types.find(x => x.no === f.no)!; return `Fixture ${f.fid} ${f.name}  ${f.fid}  -  ${t.no} ${t.name} ${t.mode}  ${Math.floor((f.dmx - 1) / 512) + 1}.${String(((f.dmx - 1) % 512) + 1).padStart(3, '0')}  No  0.00  0.00  0.00  (1)`; }).join('\r\n');
+    if ((m = c.match(/^ChangeDest (.+)$/i))) { if (m[1] === '/') dest = ''; else if (m[1] === '..') dest = dest.replace(/\/?[^/]*$/, ''); else if (/^EditSetup$/i.test(m[1])) { if (state.inSetup) return 'Error #22: CANNOT ENTER DESTINATION'; dest = 'setup'; } else dest += `/${m[1]}`; return ''; }
+    if (dest === 'setup/4' && /^List$/i.test(c)) return 'Layer 1  Auto-Created';
+    if ((m = c.match(/^Import "([^"]+)" At (\d+)$/i))) {
+      const x = files.get(`${dest === 'setup/3' ? 'library' : 'fixture_layers'}/${m[1]}.xml`); if (!/^setup\/[34]$/.test(dest)) return 'Error #16: RESIZE FORBIDDEN'; if (!x) return 'Error #28: FILE NOT FOUND'; const at = (k: string, s: string) => new RegExp(`${k}="([^"]*)"`).exec(s)?.[1] ?? '';
+      if (dest === 'setup/3') { const h = /<FixtureType [^>]*>/.exec(x)![0]; state.types.push({ no: +m[2], name: at('name', h), short: /<short_name>([^<]*)/.exec(x)![1], maker: /<manufacturer>([^<]*)/.exec(x)![1], foot: Math.max(...[...x.matchAll(/(?:coarse|fine)="(\d+)"/g)].map(q => +q[1])), mode: at('mode', h) }); }
+      else for (const q of x.matchAll(/<Fixture index[^>]*>[\s\S]*?<\/Fixture>/g)) state.patch.push({ fid: +at('fixture_id', q[0]), name: at('name', q[0]), no: +/<No>(\d+)/.exec(q[0])![1], dmx: +/<Address>(\d+)/.exec(q[0])![1] });
+      return '';
+    }
+    if ((m = c.match(/^LUA "LPw=io\.open\(gma\.show\.getvar\('PATH'\)\.\.'\/([^']+)'/))) { file = { path: m[1], hex: '' }; return ''; }
+    if ((m = c.match(/^LUA "LPh\('([0-9a-f]*)'\)"$/)) && file) { file.hex += m[1]; return ''; }
+    if (/^LUA "LPw:close/.test(c) && file) { files.set(file.path, Buffer.from(file.hex, 'hex').toString('utf8')); return `LPSIZE${file.hex.length / 2}`; }
+    if ((m = c.match(/^LUA "os\.remove.*'\/([^']+)'\)"$/))) { files.delete(m[1]); return ''; }
+    if (/^LUA "LPo=/.test(c)) return ''; if ((m = c.match(/^LUA "function LPd.*feedback\('(\w+)@'/))) { tag = m[1]; return ''; }
+    if ((m = c.match(/^LUA "local h=LPo\.handle\('FixtureType (\d+)'/))) return [...(state.types.find(t => t.no === +m![1])?.tree?.split('\n').map(l => `${tag}@${l}`) ?? []), `${tag}@end#`].join('\r\n');
+    return null;
+  };
+  let tag = '';
+  const run = (c: string): string => {
+    const own = patchCmd(c); if (own !== null) return own; let m: RegExpMatchArray | null;
     if ((m = c.match(/^Login "([^"]*)" "([^"]*)"/i))) return opt.password !== undefined && m[2] !== opt.password ? 'Error #1: LOGIN FAILED' : `Logged in as User '${m[1]}'`;
-    if (/^Version/i.test(c)) return 'Mesa de treino do Light Programmer';
     if ((m = c.match(/^List (\w+)\s*(.*)$/i))) {
       const key = norm(`${m[1]} ${m[2]}`.trim()), rows = [...objects].filter(([k]) => k === key || (!m![2] && k.toLowerCase().startsWith(m![1].toLowerCase() + ' ') && !/ Cue /.test(k)));
       return rows.length ? rows.map(([k, v]) => `${k.replace(/ (?=\S+$)/, '  ')}  ${v}`).join('\r\n') : 'WARNING, NO OBJECTS FOUND FOR LIST';
@@ -25,7 +57,7 @@ export function startTrainer(port = 0, opt: { password?: string } = {}): Promise
     if ((m = c.match(/^LUA ".*for b=(\d+),(\d+) do.*feedback\('(\w+):'/i))) { const a = +m[1], t = m[3]; return Array.from({ length: +m[2] - a + 1 }, (_, i) => `${t}:${a + i}:${Buffer.from(state.dmx.slice((a + i) * 128, (a + i + 1) * 128)).toString('hex')}#`).join('\r\n'); }
     return 'Error #1: UNKNOWN COMMAND';
   };
-  const state = { mute: false, dmx: new Uint8Array(131072) };
+  const state = { mute: false, dmx: new Uint8Array(131072), inSetup: false, patch: [] as TrainFix[], types: [{ no: 1, name: 'Universal Attributes', short: 'Universal Attr', maker: 'AutoMA', foot: 0, mode: '' }, { no: 2, name: 'Dimmer', short: 'Dim', maker: 'Generic', foot: 1, mode: '00' }, { no: 3, name: 'Spot de treino', short: 'SPTREINO', maker: 'Treino', foot: 8, mode: '8 canais', tree: SPOT }] as TrainType[] };
   return new Promise((ok, fail) => {
     const srv = net.createServer(s => {
       socks.add(s); s.on('close', () => socks.delete(s)); s.on('error', () => {}); let b = '', logged = false;

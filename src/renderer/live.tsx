@@ -1,9 +1,10 @@
 import { useState } from 'react';
+import { planPatch, type PatchPlan, noPlace, profileFromDesk, typeTree, type DeskType } from '../shared/patch.ts';
 import { parseMount, parsePatch, type DeskFixture, type DeskMount } from '../shared/ma.ts';
 import { type Fixture, type Mount, type Profile, uid } from '../shared/types.ts';
 import { checkLink, type CheckRow } from './engine.ts';
 import { remount } from '../shared/geometry.ts';
-import { api, attempt, confirm, edit, toast, useP, useS } from './store.ts';
+import { api, attempt, confirm, edit, toast, useP, useS, get, set } from './store.ts';
 import { Btn, Modal, Pick, Seg } from './ui.tsx';
 
 /** Envia valores a cada aparelho, lê a saída da mesa e compara. */
@@ -21,17 +22,43 @@ export function guessProfile(type: string, rows: DeskFixture[], fixtures: Fixtur
   const t = new Set(plain(type)); return profiles.map(p => ({ id: p.id, w: plain(p.model) })).filter(x => x.w.length && x.w.every(w => t.has(w))).sort((a, b) => b.w.length - a.w.length)[0]?.id ?? '';
 }
 export const readPatch = async (): Promise<DeskFixture[] | null> => { const r = (await attempt(() => api.send(['List Fixture'])))?.[0]; if (!r) return null; if (r.status !== 'ok') { toast(r.status === 'simulated' ? 'Passe para o modo Teste ou Real para ler a mesa.' : r.error || 'A mesa não respondeu.', 'bad'); return null; } const d = parsePatch(r.reply); if (!d.length) { toast('A mesa não tem aparelhos com endereço.', 'bad'); return null; } return d; };
+const typeName = (t: DeskType) => `${t.name} ${t.mode}`.trim(), same = (a: string, b: string) => plain(a).join() === plain(b).join();
+/** Lê o tipo na mesa e guarda como perfil na biblioteca. */
+export async function profileOfType(t: DeskType): Promise<Profile | undefined> {
+  return attempt(async () => { const d = await api.deskType(t.no), tree = typeTree(d.text, d.tag); if (!tree) throw new Error('A mesa não enviou os dados do aparelho. Tente de novo.'); const r = profileFromDesk(t, tree); if (!r.profile.channels.length) throw new Error(`${t.name} não tem canais para trazer.`); await api.saveProfile(r.profile); set({ profiles: [r.profile, ...get().profiles] }); toast(`Perfil "${t.name}" criado com ${r.profile.channels.length} atributos.`); r.notes.forEach(n => toast(n, 'info')); return r.profile; });
+}
+/** Lista os tipos da mesa para virar perfil, mesmo sem aparelho no patch. */
+export function DeskTypes({ types, close, open }: { types: DeskType[]; close: () => void; open: (p: Profile) => void }) {
+  const [busy, setBusy] = useState(0), ps = useS(s => s.profiles);
+  return <Modal title="Criar perfil pela mesa" close={close}><p>Escolha um tipo de aparelho do show aberto na mesa. O programa copia canais, faixas, rodas e cores.</p><div className="scroll"><table><thead><tr><th>Tipo</th><th>Modo</th><th>Canais</th><th /></tr></thead><tbody>{types.map(t => <tr key={t.no}><td>{t.maker} {t.name}{ps.some(p => same(p.model, t.name) && p.footprint === t.footprint) && <small> (já na biblioteca)</small>}</td><td>{t.mode}</td><td>{t.footprint}</td><td><Btn tip={`Cria um perfil com os dados de ${t.name} e abre para conferência.`} disabled={busy > 0} why="Lendo a mesa." onClick={async () => { setBusy(t.no); const p = await profileOfType(t); setBusy(0); if (p) open(p); }}>{busy === t.no ? 'Lendo...' : 'Criar perfil'}</Btn></td></tr>)}</tbody></table></div><p className="muted">A mesa não é alterada.</p><div className="row foot"><i className="gap" /><Btn tip="Fecha a lista." onClick={close}>Fechar</Btn></div></Modal>;
+}
+/** Compara o projeto com o patch da mesa, para mostrar o que será criado nela. */
+export async function readPlan(): Promise<PatchPlan | null> {
+  const p = get().project; if (!p) return null; const r = (await attempt(() => api.send(['List Fixture'])))?.[0]; if (r?.status !== 'ok') { if (r) toast(r.error || 'A mesa não respondeu.', 'bad'); return null; } const types = await attempt(() => api.deskTypes()); return types ? planPatch(p.fixtures, get().profiles, parsePatch(r.reply), types) : null;
+}
+export function SendPatch({ plan, close }: { plan: PatchPlan; close: () => void }) {
+  const [busy, setBusy] = useState(false), n = plan.add.length, fresh = plan.types.filter(t => t.isNew), lost = fresh.flatMap(t => noPlace(t.profile).map(a => `${a} (${t.profile.model})`)), real = useS(s => s.link.mode === 'real');
+  const go = async () => { setBusy(true); const r = await attempt(() => api.deskPatch(plan.types, plan.add)); setBusy(false); if (!r) return; if (r.missing.length) toast(`A mesa não confirmou os aparelhos ${r.missing.join(', ')}.`, 'bad'); else { toast(`${r.made.length} ${r.made.length === 1 ? 'aparelho criado e conferido' : 'aparelhos criados e conferidos'} na mesa.`); close(); } };
+  return <Modal wide title="Enviar patch para a mesa" close={busy ? () => {} : close}><p>{n} {n === 1 ? 'aparelho novo' : 'aparelhos novos'}, {plan.same.length} já na mesa e {plan.blocked.length} com conflito. Nada que já existe na mesa é alterado.</p>
+    {n > 0 && <div className="scroll"><table><thead><tr><th>ID</th><th>Nome</th><th>Endereço</th><th>Tipo na mesa</th></tr></thead><tbody>{plan.add.map(f => { const t = plan.types.find(x => x.profile.id === f.profileId)!; return <tr key={f.id}><td>{f.fid}</td><td>{f.name}</td><td>{f.universe}.{String(f.address).padStart(3, '0')}</td><td>{t.label}{t.isNew ? ' (novo)' : ''}</td></tr>; })}</tbody></table></div>}
+    {plan.blocked.length > 0 && <ul className="issues">{plan.blocked.slice(0, 8).map(b => <li key={b.f.id} className="erro">{b.f.name}: {b.why}.</li>)}{plan.blocked.length > 8 && <li>E mais {plan.blocked.length - 8}.</li>}</ul>}
+    {lost.length > 0 && <p className="warn">Estes canais não têm equivalente conhecido e não vão para a mesa: {lost.join(', ')}.</p>}
+    <p className="muted">Salve o show na mesa antes e feche o Setup na tela dela. A mesa recarrega o patch ao terminar, então não faça isso durante o evento.</p><div className="row foot"><i className="gap" /><Btn tip="Fecha sem enviar." disabled={busy} why="Aguarde o envio terminar." onClick={close}>Cancelar</Btn><Btn kind="primary" tip="Cria os tipos e os aparelhos novos no show aberto na mesa." disabled={!n || busy || !real} why={busy ? 'Enviando.' : !n ? 'Não há aparelho novo para criar.' : 'Passe para o modo Real primeiro.'} onClick={() => void go()}>{busy ? 'Enviando...' : 'Criar na mesa'}</Btn></div></Modal>;
+}
 /** Traz para o projeto os aparelhos do patch da mesa. Não apaga nada e não muda a mesa. */
-export function DeskPatch({ rows, close }: { rows: DeskFixture[]; close: () => void }) {
-  const p = useP(), ps = useS(s => s.profiles), types = [...new Set(rows.map(r => r.type))], [map, setMap] = useState<Record<string, string>>(() => Object.fromEntries(types.map(t => [t, guessProfile(t, rows, p.fixtures, ps)])));
-  const mine = new Map(p.fixtures.map(f => [f.fid, f])), fresh = rows.filter(r => !mine.has(r.fid)), moved = rows.filter(r => { const f = mine.get(r.fid); return f && (f.universe !== r.universe || f.address !== r.address); }), ids = new Set(rows.map(r => r.fid)), extra = p.fixtures.filter(f => !ids.has(f.fid)), add = fresh.filter(r => map[r.type]);
-  const apply = () => {
-    const w = p.stage.width * 0.8, n = add.length, made = add.map((r, i): Fixture => ({ id: uid('fx'), fid: r.fid, name: r.name || `Aparelho ${r.fid}`, profileId: map[r.type], universe: r.universe, address: r.address, pos: { x: +(n > 1 ? -w / 2 + (w * i) / (n - 1) : 0).toFixed(2), y: +(p.stage.depth * 0.6).toFixed(1), z: p.stage.height }, yaw: 0, mount: 'hang' })), at = new Map(moved.map(r => [r.fid, r]));
-    edit(q => ({ fixtures: [...q.fixtures.map(f => { const r = at.get(f.fid); return r ? { ...f, universe: r.universe, address: r.address } : f; }), ...made] })); toast(`${n} ${n === 1 ? 'aparelho adicionado' : 'aparelhos adicionados'}, ${moved.length} com endereço acertado.`); close();
+const DESK = '@mesa';
+export function DeskPatch({ rows, types: known, close }: { rows: DeskFixture[]; types: DeskType[]; close: () => void }) {
+  const p = useP(), ps = useS(s => s.profiles), types = [...new Set(rows.map(r => r.type))], [map, setMap] = useState<Record<string, string>>(() => Object.fromEntries(types.map(t => [t, guessProfile(t, rows, p.fixtures, ps) || (known.some(k => same(typeName(k), t)) ? DESK : '')]))), [busy, setBusy] = useState(false);
+  const mine = new Map(p.fixtures.map(f => [f.fid, f])), fresh = rows.filter(r => !mine.has(r.fid)), moved = rows.filter(r => { const f = mine.get(r.fid); return f && (f.universe !== r.universe || f.address !== r.address); }), ids = new Set(rows.map(r => r.fid)), extra = p.fixtures.filter(f => !ids.has(f.fid)), add = fresh.filter(r => map[r.type]), swap = rows.filter(r => { const f = mine.get(r.fid); return f && map[r.type] && f.profileId !== map[r.type]; });
+  const apply = async () => {
+    const ids: Record<string, string> = { ...map }; setBusy(true);
+    for (const t of types) if (ids[t] === DESK) { const k = known.find(x => same(typeName(x), t)), n = k && (await profileOfType(k)); if (!n) return setBusy(false); ids[t] = n.id; setMap(m => ({ ...m, [t]: n.id })); }
+    const pid = new Map(swap.map(r => [r.fid, ids[r.type]])), w = p.stage.width * 0.8, n = add.length, made = add.map((r, i): Fixture => ({ id: uid('fx'), fid: r.fid, name: r.name || `Aparelho ${r.fid}`, profileId: ids[r.type], universe: r.universe, address: r.address, pos: { x: +(n > 1 ? -w / 2 + (w * i) / (n - 1) : 0).toFixed(2), y: +(p.stage.depth * 0.6).toFixed(1), z: p.stage.height }, yaw: 0, mount: 'hang' })), at = new Map(moved.map(r => [r.fid, r]));
+    edit(q => ({ fixtures: [...q.fixtures.map(f => { const r = at.get(f.fid); const q2 = pid.get(f.fid), g = q2 ? { ...f, profileId: q2 } : f; return r ? { ...g, universe: r.universe, address: r.address } : g; }), ...made] })); toast(`${n} ${n === 1 ? 'aparelho adicionado' : 'aparelhos adicionados'}, ${moved.length} com endereço acertado${swap.length ? ` e ${swap.length} com perfil trocado` : ''}.`); close();
   };
   return <Modal title="Patch da mesa" close={close}><p>{rows.length} aparelhos na mesa: {fresh.length} novos, {moved.length} com endereço diferente e {rows.length - fresh.length - moved.length} iguais.{extra.length > 0 && ` Só neste projeto: ${extra.slice(0, 8).map(f => f.fid).join(', ')}${extra.length > 8 ? '...' : ''}. Eles ficam como estão.`}</p>
-    {types.map(t => <Pick key={t} label={`${t} (${rows.filter(r => r.type === t).length})`} tip="Perfil que este programa usa para desenhar e calcular este modelo. Precisa ter o mesmo modo DMX da mesa." value={map[t]} empty="Não trazer" opts={ps.map(x => [x.id, `${x.model} (${x.mode || `${x.footprint} canais`})`])} set={v => setMap({ ...map, [t]: v })} />)}
-    <p className="muted">A mesa não é alterada. Depois, ponha os aparelhos novos no lugar certo em Palco e grupos ou no Ambiente 3D.</p><div className="row foot"><i className="gap" /><Btn tip="Fecha sem mudar nada." onClick={close}>Cancelar</Btn><Btn kind="primary" tip="Aplica as mudanças neste projeto." disabled={!add.length && !moved.length} why="Não há nada para trazer." onClick={apply}>Trazer para o projeto</Btn></div></Modal>;
+    {types.map(t => <Pick key={t} label={`${t} (${rows.filter(r => r.type === t).length})`} tip="Perfil que este programa usa para desenhar e calcular este modelo. Precisa ter o mesmo modo DMX da mesa." value={map[t]} empty="Não trazer" opts={[...(known.some(k => same(typeName(k), t)) ? [[DESK, 'Criar perfil com os dados da mesa'] as [string, string]] : []), ...ps.map((x): [string, string] => [x.id, `${x.model} (${x.mode || `${x.footprint} canais`})`])]} set={v => setMap({ ...map, [t]: v })} />)}
+    {swap.length > 0 && <p className="warn">{swap.length} {swap.length === 1 ? 'aparelho deste projeto troca' : 'aparelhos deste projeto trocam'} de perfil. Presets gravados podem ter valores que o perfil novo não usa.</p>}<p className="muted">A mesa não é alterada. Depois, ponha os aparelhos novos no lugar certo em Palco e grupos ou no Ambiente 3D.</p><div className="row foot"><i className="gap" /><Btn tip="Fecha sem mudar nada." onClick={close}>Cancelar</Btn><Btn kind="primary" tip="Aplica as mudanças neste projeto." disabled={busy || (!add.length && !moved.length && !swap.length)} why={busy ? 'Lendo a mesa.' : 'Não há nada para trazer.'} onClick={() => void apply()}>{busy ? 'Lendo a mesa...' : 'Trazer para o projeto'}</Btn></div></Modal>;
 }
 
 export interface MountRow { fid: number; m: DeskMount }

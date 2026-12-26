@@ -2,14 +2,16 @@ import net from 'node:net';
 import { EventEmitter } from 'node:events';
 import type { CmdResult, CmdStatus, LinkInfo, LinkMode } from '../shared/types.ts';
 import { type DmxFrame, parseFrame, readCommand, runs } from './mirror.ts';
-import { clean, isQuery, objectExists, parseError, PROMPT, validateCommand, type Block } from '../shared/ma.ts';
+import { clean, isQuery, objectExists, parseError, parsePatch, PROMPT, validateCommand, type Block } from '../shared/ma.ts';
+import { fileLines, layerXml, parseTypes, type PatchPlan, typeQuery, typeXml, type DeskType } from '../shared/patch.ts';
+import type { Fixture } from '../shared/types.ts';
 
 interface Job { text: string; shown: string; quiet: number; timeout: number; stream: boolean; /** Leitura da saída: termina quando o texto esperado chega inteiro. */ full?: (t: string) => boolean; done: (r: CmdResult) => void }
 export interface LinkOptions { timeout?: number; retryBase?: number; maxRetries?: number; keepAlive?: number }
 const res = (command: string, status: CmdStatus, reply = '', error?: string): CmdResult => ({ command, status, reply, error, at: new Date().toISOString() });
 
 // A mesa repete para todas as conexões os comandos e as respostas de cada uma. Só quem pediu recebe o prompt no fim.
-const C = '(?:\\x1b\\[[0-9;]*m)*', NOISE = new RegExp(`${C}LP\\w+:\\d+:[0-9a-f]{256}#${C}[\\r\\n]*|Executing : ${C}LUA${C} "local g,f=gma\\.show\\.getdmx[^"]*"[\\r\\n]*`, 'g'), DONE = />\x1b\[K/g;
+const C = '(?:\\x1b\\[[0-9;]*m)*', NOISE = new RegExp(`${C}LP\\w+:\\d+:[0-9a-f]{256}#${C}[\\r\\n]*|Executing : ${C}LUA${C} "local g,f=gma\\.show\\.getdmx[^"]*"[\\r\\n]*|LP\\w+@[^\\r\\n]*[\\r\\n]+`, 'g'), DONE = />\x1b\[K/g;
 /** Parte da resposta que é deste comando: do eco dele até o último prompt. */
 export function ownReply(raw: string, text: string): string {
   const at = [...raw.matchAll(DONE)].at(-1), all = clean(at ? raw.slice(0, at.index! + 1) : raw), i = all.indexOf(`Executing : ${text.split(' ')[0]}`); return i > 0 ? all.slice(i) : all;
@@ -44,6 +46,7 @@ export class MaLink extends EventEmitter {
     // A mesa repete as respostas para todas as conexões do usuário: o código precisa ser só desta.
     const me = `LP${Math.random().toString(36).slice(2, 6)}z`; let n = 0, misses = 0;
     while (this.eye === eye) {
+      if (this.setup) { await new Promise(r => setTimeout(r, 200)); continue; }
       const t = Date.now(), frame: DmxFrame = []; let whole = true;
       for (const [a, b] of runs(eye.blocks)) {
         const tag = `${me}${(n++).toString(36)}`, size = b - a + 1; const r = await this.push(readCommand(tag, a, b), 'Leitura da saída', 0, true, true, x => parseFrame(clean(x), tag).size === size);
@@ -131,12 +134,13 @@ export class MaLink extends EventEmitter {
     if (this.cur || !this.sock) return; const j = this.queue.shift(); if (!j) return;
     this.cur = j; this.buf = ''; this.sock.write(j.text + '\r\n'); this.limitT = setTimeout(() => this.finish(false), j.timeout);
   }
-  private push(text: string, shown = text, quiet = 30, stream = false, silent = false, full?: Job['full']): Promise<CmdResult> {
-    return new Promise(done => { this.queue.push({ text, shown, quiet, timeout: stream ? 800 : this.o.timeout, stream, full, done: r => { if (!stream && !silent) this.log(r); done(r); } }); this.next(); });
+  private push(text: string, shown = text, quiet = 30, stream = false, silent = false, full?: Job['full'], wait?: number): Promise<CmdResult> {
+    return new Promise(done => { this.queue.push({ text, shown, quiet, timeout: wait ?? (stream ? 800 : this.o.timeout), stream, full, done: r => { if (!stream && !silent) this.log(r); done(r); } }); this.next(); });
   }
   private gate(cmd: string, confirmed: boolean): CmdResult | null {
     const v = validateCommand(cmd);
     if (v.error) return res(cmd, 'blocked', '', v.error);
+    if (this.setup) return res(cmd, 'blocked', '', 'Aguarde o envio do patch terminar.');
     if (this.info.mode === 'sim') return res(cmd, 'simulated', 'Modo simulação: nada foi enviado.');
     if (this.info.mode === 'test' && !isQuery(cmd)) return res(cmd, 'blocked', '', 'Modo teste: só consultas são enviadas.');
     if (v.critical && !confirmed) return res(cmd, 'blocked', '', 'Comando crítico: precisa de confirmação.');
@@ -169,9 +173,42 @@ export class MaLink extends EventEmitter {
     for (const l of packValues(lines)) { const r = await this.push(l); if (r.status !== 'ok') return { status: 'failed', detail: `"${l}": ${r.error}` }; }
     return (await look()) ? { status: 'created', detail: `${b.ref} criado e conferido.` } : { status: 'failed', detail: `A mesa não confirmou ${b.ref}.` };
   }
+  /** Tipos de aparelho que estão no show da mesa. Só lê. */
+  async deskTypes(): Promise<DeskType[]> { this.ready(); const r = await this.push('List FixtureType'); if (r.status !== 'ok') throw new Error(r.error ?? 'A mesa não respondeu.'); return parseTypes(r.reply); }
+  /** Canais, faixas e rodas de um tipo da mesa, em texto. Só lê. */
+  async deskType(no: number): Promise<{ tag: string; text: string }> {
+    this.ready(); if (!Number.isInteger(no) || no < 1) throw new Error('Tipo inválido.'); const tag = `LP${Math.random().toString(36).slice(2, 6)}q`, [a, b, c] = typeQuery(tag, no);
+    for (const l of [a, b]) { const r = await this.push(l, 'Leitura do tipo de aparelho'); if (r.status !== 'ok') throw new Error(r.error ?? 'A mesa não respondeu.'); }
+    const r = await this.push(c, 'Leitura do tipo de aparelho', 0, false, false, t => t.includes(`${tag}@end#`), 20000); if (r.status !== 'ok') throw new Error('A mesa não enviou os dados do aparelho. Tente de novo.'); return { tag, text: r.reply };
+  }
+  private ready() { if (this.info.state !== 'online') throw new Error('Sem conexão com a mesa.'); if (this.info.mode === 'sim') throw new Error('Passe para o modo Teste ou Real para ler a mesa.'); if (this.setup) throw new Error('Aguarde o envio do patch terminar.'); }
+  /** Enquanto a linha de comando está dentro do Setup da mesa, nenhum outro comando pode entrar no meio. */
+  private setup = false;
+  /** Cria tipos e aparelhos no patch da mesa. Só acrescenta: confere antes que os números estão livres e no fim lê o patch de volta. */
+  async deskPatch(types: PatchPlan['types'], add: Fixture[]): Promise<{ made: number[]; missing: number[] }> {
+    this.ready(); if (this.info.mode !== 'real') throw new Error('Passe para o modo Real para criar o patch na mesa.'); if (!add.length) throw new Error('Nada para criar.');
+    this.setup = true; this.frame.clear(); let inside = false; const files: string[] = [], id = `LP_${Date.now().toString(36)}`;
+    const run = async (c: string, shown = c, silent = false) => { const r = await this.push(c, shown, 30, false, silent, undefined, 15000); if (r.status !== 'ok') throw new Error(/#22\b/.test(r.error ?? '') ? 'O Setup da mesa está em uso. Feche o Setup e o Patch na tela da mesa e tente de novo.' : `A mesa recusou "${shown}": ${r.error}`); return r.reply; };
+    const put = async (folder: string, name: string, text: string) => { files.push(`${folder}/${name}.xml`); for (const l of fileLines(folder, name, text)) await run(l, `Gravação de ${name}.xml`, true); const r = await run(`LUA "LPw:close() gma.feedback('LPSIZE'..string.format('%d',LPn))"`, `Conferência de ${name}.xml`); if (+(/LPSIZE(\d+)/.exec(r)?.[1] ?? -1) !== Buffer.byteLength(text)) throw new Error('O arquivo não chegou inteiro à mesa. Nada foi criado.'); };
+    try {
+      const v = /onPC\s+(\d+)\.(\d+)\.(\d+)|Console[^\d\n]*(\d+)\.(\d+)\.(\d+)/.exec(await run('Version')), ver = v ? v.slice(1).filter(Boolean).map(Number) : [3, 9, 60];
+      const has = new Set(parseTypes(await run('List FixtureType')).map(t => t.no)), ids = new Set(parsePatch(await run('List Fixture')).map(f => f.fid));
+      if (types.some(t => t.isNew === has.has(t.no)) || add.some(f => ids.has(f.fid))) throw new Error('O patch da mesa mudou desde a comparação. Compare de novo.');
+      const by = new Map(types.map(t => [t.profile.id, t])), fresh = types.filter(t => t.isNew);
+      for (const t of fresh) await put('library', `${id}_${t.no}`, typeXml(t.profile, ver));
+      await put('fixture_layers', id, layerXml('Light Programmer', add.map(f => { const t = by.get(f.profileId)!; return { f, no: t.no, type: t.label }; }), ver));
+      // Uma visita só ao Setup: a mesa recarrega o patch ao sair dele.
+      await run('ChangeDest EditSetup'); inside = true;
+      if (fresh.length) { await run('ChangeDest 3'); for (const t of fresh) await run(`Import "${id}_${t.no}" At ${t.no}`); const got = new Set(parseTypes(await run('List')).map(t => t.no)), no = fresh.find(t => !got.has(t.no)); if (no) throw new Error(`A mesa não criou o tipo ${no.label}.`); await run('ChangeDest ..'); }
+      await run('ChangeDest 4'); const used = [...(await run('List')).matchAll(/^\s*Layer\s+(\d+)/gm)].map(m => +m[1]); await run(`Import "${id}" At ${Math.max(0, ...used) + 1}`); await run('ChangeDest /'); inside = false;
+      for (let n = 0; ; n++) { const after = new Set(parsePatch(await run('List Fixture')).map(f => f.fid)), missing = add.filter(f => !after.has(f.fid)).map(f => f.fid); if (!missing.length || n >= 20) return { made: add.filter(f => after.has(f.fid)).map(f => f.fid), missing }; await new Promise(r => setTimeout(r, 500)); }
+    } finally {
+      if (inside) await this.push('ChangeDest /'); for (const f of files) await this.push(`LUA "os.remove(gma.show.getvar('PATH')..'/${f}')"`, `Limpeza de ${f}`, 30, false, true); this.setup = false;
+    }
+  }
   /** Controle contínuo: só o valor mais novo de cada atributo segue para a mesa. */
   stream(lines: string[]) {
-    if (this.info.mode !== 'real' || this.info.state !== 'online') return;
+    if (this.info.mode !== 'real' || this.info.state !== 'online' || this.setup) return;
     for (const l of lines) this.frame.set(l.replace(/ At [-\d.]+$/, ''), l);
     void this.pump();
   }

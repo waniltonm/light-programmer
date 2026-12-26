@@ -1,6 +1,6 @@
 # Relatório técnico: viabilidade e arquitetura
 
-Versão 1.6.2, dezembro de 2026.
+Versão 1.7.0, dezembro de 2026.
 
 ## Conclusão
 
@@ -130,3 +130,11 @@ Timecode, MIDI, MSC, Art-Net, OSC, Ableton, REAPER, Myelin Director, tracking po
 - O onPC repete para todas as conexões os comandos e as respostas das outras, e só quem pediu recebe o prompt. O programa usa isso para separar a própria resposta. Isso corrige a conclusão anterior de que uma segunda conexão faz a mesa perder respostas.
 - Medido no onPC 3.9.63.11 com uma cena de cor rodando, valores presos no programador e dois programas lendo: 24 de 24 trocas de cor no 3D, atraso mediano de 0,14 s e máximo de 0,31 s, 11 leituras por segundo. Movimento feito na mesa foi testado na mesa virtual nesta versão.
 - A cor da roda agora filtra a mistura CMY. Para isso, o perfil precisa ter as cores da roda cadastradas; o do Giotto não tem.
+
+### Patch nos dois sentidos (1.7.0)
+
+- **Da mesa para o programa:** o tipo é lido por LUA (`gma.show.getobj` e `gma.show.property`), sem mudar o show. Funciona no modo Teste.
+- **Do programa para a mesa:** os arquivos do tipo e da camada são gravados na pasta da mesa por LUA, importados em `EditSetup/FixtureTypes` e `EditSetup/Layers`, e apagados no fim. Só acrescenta: ID ou endereço ocupado bloqueia o aparelho.
+- A mesa recusa a entrada com o erro 22 quando outro usuário está com o Setup aberto.
+- Medido no onPC 3.9.63.11: seis aparelhos de três perfis genéricos criados em 14 s, com ID, endereço, posição e DMX conferidos. Um tipo real de 22 canais foi lido, enviado como cópia e relido: 20 de 20 atributos iguais, com faixas e cores.
+- **Limites:** a rotação dos aparelhos vai zerada; imagens de gobo não são copiadas; atributos sem equivalente conhecido não são enviados e aparecem em um aviso; a mesa não conta canais vazios no fim do modo.
