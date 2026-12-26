@@ -214,7 +214,7 @@ export class MaLink extends EventEmitter {
   /** Controle contínuo: só o valor mais novo de cada atributo segue para a mesa. */
   stream(lines: string[]) {
     if (this.info.mode !== 'real' || this.info.state !== 'online' || this.setup) return;
-    for (const l of lines) this.frame.set(l.replace(/ At [-\d.]+$/, ''), l);
+    for (const l of lines) { const k = l.replace(/ At [-\d.]+$/, ''); if (/; Stomp$/.test(l)) this.frame.delete(k); this.frame.set(k, l); } // Stomp vale para o que já foi enviado: precisa ficar por último
     void this.pump();
   }
   private async pump() {

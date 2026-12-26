@@ -8,14 +8,18 @@ import { sampleFx } from '../shared/fx.ts';
 import { duration, motionValues, sampleMotion, smoothPoints } from '../shared/motion.ts';
 import { type DeskRow, type Match, matchDesk, readRows } from '../shared/deskmap.ts';
 import type { DeskType } from '../shared/patch.ts';
-import { parseMaster, releaseLines, valueLines } from '../shared/ma.ts';
-import { api, byIds, get, profileOf, set, toast } from './store.ts';
+import { parseMaster, releaseLines, stompLines, valueLines } from '../shared/ma.ts';
+import { api, byIds, confirm, get, profileOf, set, toast } from './store.ts';
 
 /** Motor em tempo real. live = o que pode ir à mesa; preview = só na tela. */
 export const live = new LayerStack();
 let preview: Map<string, Values> | null = null, fx: { e: Effect; t0: number } | null = null;
 let motion: { m: Motion; pts: MotionPoint[]; t0: number; at: number; paused: boolean } | null = null;
 const tracks = new Map<string, { target: Target; cur: Vec3; hist: { t: number; p: Vec3 }[]; prev: Map<string, { pan: number; tilt: number }>; lost: Set<string> }>();
+/** Atributos em que os efeitos da mesa já foram segurados, com a hora. */
+const held = new Map<string, number>(), unhold = (id: string, attrs: string[]) => attrs.forEach(a => held.delete(`${id}|${a}`));
+/** ID na mesa de cada aparelho já comandado. Vale mesmo depois de ele sair do projeto. */
+const sentFid = new Map<string, number>();
 const sent = new Map<string, Values>(); let ver = 0; const subs = new Set<() => void>();
 const sync = new Sync(); let mineIds = new Set<string>();
 /** Anota o que mudou aqui, para saber quem mexeu por último em cada atributo. */
@@ -47,6 +51,13 @@ export const outside = () => (get().link.state !== 'online' || get().link.mode =
 /** O que já está ocupado na mesa, para sugerir ID e endereço livres nos dois lados. */
 export const deskRows = (): DeskRow[] => (get().link.state === 'online' ? [...(patch?.values() ?? [])] : []);
 function watchList() { const s = new Set<number>(); for (const f of get().project?.fixtures ?? []) { const a = addressOf(f), p = profileOf(f); if (a && p) for (let b = (a - 1) >> 7; b <= (a + p.footprint - 2) >> 7; b++) s.add(b); } return [...s].sort((a, b) => a - b); }
+/** Aparelhos em que a mesa está mexendo em Pan ou Tilt sem este programa pedir. */
+const pushed = new Map<string, { pan: number; tilt: number; at: number[] }>();
+function noteMove(id: string, v: Values, t: number) {
+  if (v.PAN === undefined && v.TILT === undefined) return; const pan = v.PAN ?? 0, tilt = v.TILT ?? 0, o = pushed.get(id); if (!o) { pushed.set(id, { pan, tilt, at: [] }); return; }
+  if (Math.abs(o.pan - pan) + Math.abs(o.tilt - tilt) < 0.4) return; o.pan = pan; o.tilt = tilt; o.at.push(t); if (o.at.length > 6) o.at.shift();
+}
+export const movedByDesk = () => { const t = performance.now(); return !get().desk ? [] : (get().project?.fixtures ?? []).filter(f => { const o = pushed.get(f.id), own = live.resolve(f.id); return known(f) && own.PAN === undefined && own.TILT === undefined && !!o && o.at.filter(x => t - x < 2500).length >= 4; }); };
 export function onDmx(frame: [number, number[]][]) {
   if (!get().desk) return; beats.push(performance.now()); if (beats.length > 60) beats.splice(0, 30); for (const [b, v] of frame) dmx.set(b, v); const at = (n: number) => dmx.get((n - 1) >> 7)?.[(n - 1) & 127], next = new Map<string, Values>(), t = performance.now(), gap = t - beat; beat = t; let changed = false;
   for (const f of get().project?.fixtures ?? []) {
@@ -54,7 +65,7 @@ export function onDmx(frame: [number, number[]][]) {
     // Sem o patch da mesa, canais todos em zero significam endereço sem aparelho, e não Pan e Tilt no limite.
     if (!patch && !Array.from({ length: p.footprint }, (_, i) => at(a + i)).some(Boolean)) continue;
     for (const c of p.channels) { const x = at(a + c.coarse - 1), y = c.fine ? at(a + c.fine - 1) : 0; if (x !== undefined && y !== undefined) v[c.attr] = fromDmx(c, x, y); }
-    next.set(f.id, v); sync.remote(f.id, v, t); const o = desk.get(f.id); if (!o || Object.keys(v).some(k => v[k] !== o[k])) changed = true;
+    next.set(f.id, v); sync.remote(f.id, v, t); noteMove(f.id, v, t); const o = desk.get(f.id); if (!o || Object.keys(v).some(k => v[k] !== o[k])) changed = true;
   }
   if (changed || desk.size !== next.size) { was = new Map([...next.keys()].map(id => [id, deskOf(id) ?? next.get(id)!])); deskGap = Math.min(250, Math.max(50, gap)); desk = next; deskAt = t; bump(); }
   const l = watchList(); if (l.length && l.join() !== watched) { watched = l.join(); void api.mirror(l); }
@@ -69,7 +80,7 @@ async function loadPatch(): Promise<string | null> {
 /** Enquanto faltar algum aparelho na mesa, confere o patch de novo. Assim, quem é criado depois passa a responder sozinho. */
 let lookAt = 0, looks = 0, lookKey = '', told = false;
 async function watchPatch() {
-  if ((window as { lpTest?: boolean }).lpTest) (window as { lpEngine?: unknown }).lpEngine ??= { valuesOf, outside, deskRows };
+  if ((window as { lpTest?: boolean }).lpTest) (window as { lpEngine?: unknown }).lpEngine ??= { valuesOf, outside, deskRows, movedByDesk };
   const { project, link, desk: on, out } = get(), t = performance.now(); if (link.state !== 'online') { patch = null; seen = new WeakMap(); types = []; lookKey = ''; told = false; return; } if (link.mode === 'sim' || hold) return;
   // Lê uma vez ao conectar, mesmo sem aparelhos no projeto, para sugerir ID e endereço livres na mesa.
   if (!told) { told = true; if (await loadPatch()) told = false; else lookAt = t + 3000; return; }
@@ -79,7 +90,7 @@ async function watchPatch() {
 }
 export async function reloadPatch(off = (get().project?.fixtures ?? []).filter(f => !known(f))) {
   if (await loadPatch()) return; const ids = new Set(get().project?.fixtures.map(f => f.id)), back = off.filter(f => ids.has(f.id) && known(f)); if (!back.length) return; tryAt = 0; looks = 0;
-  for (const f of back) sent.delete(f.id); bump(); toast(`${back.length} ${back.length === 1 ? 'aparelho passou' : 'aparelhos passaram'} a responder pela mesa: ${back.slice(0, 8).map(f => f.fid).join(', ')}${back.length > 8 ? '...' : ''}.`);
+  for (const f of back) { unhold(f.id, Object.keys(sent.get(f.id) ?? {})); sent.delete(f.id); } bump(); toast(`${back.length} ${back.length === 1 ? 'aparelho passou' : 'aparelhos passaram'} a responder pela mesa: ${back.slice(0, 8).map(f => f.fid).join(', ')}${back.length > 8 ? '...' : ''}.`);
 }
 /** A leitura liga sozinha ao conectar e volta depois de uma queda. Desligar no botão vale até ligar de novo. */
 let wantDesk = true, tryAt = 0;
@@ -126,8 +137,8 @@ export const fxPreview = () => fx?.e.id;
 const canSend = () => { const { link, out } = get(); return out && link.mode === 'real' && link.state === 'online'; };
 
 function free(r: Record<string, string[]>) {
-  const items = byIds(Object.keys(r)).map(f => ({ fid: f.fid, attrs: r[f.id].filter(a => sent.get(f.id)?.[a] !== undefined) })).filter(x => x.attrs.length);
-  for (const id in r) { const v = sent.get(id); if (v) { r[id].forEach(a => delete v[a]); if (!Object.keys(v).length) sent.delete(id); } }
+  const items = Object.keys(r).filter(id => sentFid.has(id)).map(id => ({ fid: sentFid.get(id)!, attrs: r[id].filter(a => sent.get(id)?.[a] !== undefined) })).filter(x => x.attrs.length);
+  for (const id in r) { const v = sent.get(id); unhold(id, r[id]); if (v) { r[id].forEach(a => delete v[a]); if (!Object.keys(v).length) sent.delete(id); } }
   bump(); if (!items.length) return Promise.resolve();
   if (get().link.state !== 'online') { toast('Sem conexão: os últimos valores continuam no programmer da mesa. Use ClearAll nela.', 'bad'); return Promise.resolve(); }
   // Reenvia o que as outras camadas ainda controlam.
@@ -145,6 +156,12 @@ export function setProg(ids: string[], make: (f: Fixture, i: number, n: number) 
 export function zero(ids: string[]) {
   const n = setProg(ids.length ? ids : get().project?.fixtures.map(f => f.id) ?? [], f => { const p = profileOf(f); return channelOf(p, 'PAN') || channelOf(p, 'TILT') ? { PAN: 0, TILT: 0 } : null; });
   if (!n) toast('Nenhum aparelho com Pan e Tilt.', 'bad'); else toast(`${n} ${n === 1 ? 'aparelho' : 'aparelhos'} no ponto zero${canSend() ? ', aqui e na mesa' : '. Para mover também na mesa, ligue a Saída ao vivo'}.`, canSend() ? 'ok' : 'info');
+}
+/** Segura o que a mesa roda em Pan e Tilt e centraliza os aparelhos. Limpar devolve tudo à mesa. */
+export async function takeOver(ids: string[] = []) {
+  const { link, out } = get(); if (link.state !== 'online' || link.mode !== 'real') return toast('Conecte à mesa e passe para o modo Real para assumir o controle.', 'bad');
+  if (!await confirm('Assumir o controle dos aparelhos?', `${ids.length ? 'Os aparelhos selecionados' : 'Todos os aparelhos com movimento'} vão ao centro de Pan e Tilt e passam a obedecer a este programa. Os efeitos e sequences da mesa ficam sem efeito na posição deles, mas não são desligados. ${out ? '' : 'A Saída ao vivo será ligada. '}Os aparelhos reais vão se mover. Para devolver à mesa, use Limpar na tela Controle.`, 'Assumir controle')) return;
+  if (!get().out) await setOut(true); if (canSend()) zero(ids);
 }
 export const progValues = (id: string): Values => live.layers.get('prog')?.values.get(id) ?? {};
 /** Intensidade total enquanto o botão estiver apertado. */
@@ -174,8 +191,8 @@ function applyOverrides(t: Target) {
 export async function untrack(id: string) { tracks.delete(id); await release(`trk:${id}`); await release(`ovr:${id}`); }
 export async function releaseAll() { fx = null; preview = null; motion = null; tracks.clear(); const r: Record<string, string[]> = live.controlled(); live.layers.clear(); await free(r); }
 export async function panic() {
-  const items = byIds([...sent.keys()]).map(f => ({ fid: f.fid, attrs: Object.keys(sent.get(f.id)!) }));
-  set({ out: false }); fx = null; preview = null; motion = null; tracks.clear(); live.layers.clear(); sent.clear(); bump();
+  const items = [...sent.keys()].filter(id => sentFid.has(id)).map(id => ({ fid: sentFid.get(id)!, attrs: Object.keys(sent.get(id)!) })).filter(x => x.attrs.length);
+  set({ out: false }); fx = null; preview = null; motion = null; tracks.clear(); live.layers.clear(); sent.clear(); held.clear(); bump();
   const r = await api.panic(releaseLines(items));
   if (!items.length) toast('Controle externo parado. Nada havia sido enviado por este programa.', 'info');
   else if (r.every(x => x.status === 'ok')) toast('Controle externo parado e aparelhos liberados na mesa.');
@@ -183,7 +200,15 @@ export async function panic() {
 }
 let hold = 0;
 /** Grava objetos na mesa sem a saída ao vivo no meio. Depois reenvia o que ela controlava, porque a gravação limpa o programmer. */
-export async function quiet<T>(f: () => Promise<T>): Promise<T> { hold++; try { return await f(); } finally { hold--; for (const v of sent.values()) for (const a in v) v[a] = NaN; } }
+export async function quiet<T>(f: () => Promise<T>): Promise<T> { hold++; try { return await f(); } finally { hold--; held.clear(); for (const v of sent.values()) for (const a in v) v[a] = NaN; } }
+/** Trocar de projeto, apagar um aparelho ou mudar o ID dele solta na mesa o que estava preso. Antes, os valores ficavam lá sem dono. */
+let sweptId: string | undefined;
+function sweep() {
+  const pj = get().project; if (!pj || hold) return; if (sweptId !== pj.id) { const had = sweptId !== undefined; sweptId = pj.id; pushed.clear(); if (had && (sent.size || live.layers.size)) return void releaseAll(); }
+  const fid = new Map(pj.fixtures.map(f => [f.id, f.fid])), gone = [...new Set([...Object.keys(live.controlled()), ...sent.keys()])].filter(id => !fid.has(id)), moved = [...sent.keys()].filter(id => fid.has(id) && sentFid.get(id) !== fid.get(id)); if (!gone.length && !moved.length) return;
+  if (gone.length) for (const o of [...live.layers.keys()]) live.release(o, gone);
+  void free(Object.fromEntries([...gone, ...moved].map(id => [id, Object.keys(sent.get(id) ?? {})])));
+}
 let last = performance.now(), lastSend = 0;
 function tick() {
   const t = performance.now(), dt = Math.min(0.1, (t - last) / 1000); if (t - last < 15) return; last = t; let moved = false;
@@ -203,10 +228,13 @@ function tick() {
   if (get().desk && t - deskAt < deskGap + 40) moved = true;
   if (moved) bump();
   if (t - lastSend >= 45 && !hold && canSend()) {
-    lastSend = t; const out: { fid: number; values: Values }[] = [];
-    for (const id of Object.keys(live.controlled())) { const f = byIds([id])[0]; if (!f || !known(f)) continue; const v = live.resolve(id), o = sent.get(id) ?? {}, d: Values = {}; for (const a in v) if (!(Math.abs(v[a] - o[a]) < 0.05)) d[a] = o[a] = v[a]; sent.set(id, o); if (Object.keys(d).length) out.push({ fid: f.fid, values: d }); }
-    if (out.length) api.stream(valueLines(out));
+    lastSend = t; const out: { fid: number; values: Values }[] = [], grip: number[] = [];
+    for (const id of Object.keys(live.controlled())) { const f = byIds([id])[0]; if (!f || !known(f)) continue; const v = live.resolve(id), o = sent.get(id) ?? {}, d: Values = {}; let g = false;
+      // Pedido novo do operador segura de novo, porque alguém pode ter dado ClearAll na mesa.
+      for (const a in v) if (!(Math.abs(v[a] - o[a]) < 0.05)) { const k = `${id}|${a}`, h = held.get(k); if (h === undefined || (Number.isNaN(o[a]) && t - h > 2000)) { held.set(k, t); g = true; } d[a] = o[a] = v[a]; }
+      if (g) grip.push(f.fid); sent.set(id, o); sentFid.set(id, f.fid); if (Object.keys(d).length) out.push({ fid: f.fid, values: d }); }
+    if (out.length) api.stream([...valueLines(out), ...stompLines(grip)]);
   }
 }
-export const startEngine = () => { setInterval(tick, 20); setInterval(() => void autoDesk(), 700); setInterval(() => void watchPatch(), 500); };
-export async function setOut(on: boolean) { if (on) { sent.clear(); const no = await loadPatch(); if (no) return toast(no, 'bad'); const miss = (get().project?.fixtures ?? []).filter(f => !known(f)); if (miss.length) toast(`Sem envio, porque não estão no patch da mesa ou lá são outro aparelho: ${miss.slice(0, 6).map(f => f.fid).join(', ')}${miss.length > 6 ? '...' : ''}.`, 'info'); set({ out: true }); } else { set({ out: false }); const r = Object.fromEntries([...sent].map(([id, v]) => [id, Object.keys(v)])); await free(r); } }
+export const startEngine = () => { setInterval(tick, 20); setInterval(sweep, 200); setInterval(() => void autoDesk(), 700); setInterval(() => void watchPatch(), 500); };
+export async function setOut(on: boolean) { if (on) { sent.clear(); held.clear(); const no = await loadPatch(); if (no) return toast(no, 'bad'); const miss = (get().project?.fixtures ?? []).filter(f => !known(f)); if (miss.length) toast(`Sem envio, porque não estão no patch da mesa ou lá são outro aparelho: ${miss.slice(0, 6).map(f => f.fid).join(', ')}${miss.length > 6 ? '...' : ''}.`, 'info'); set({ out: true }); } else { set({ out: false }); const r = Object.fromEntries([...sent].map(([id, v]) => [id, Object.keys(v)])); await free(r); } }

@@ -1,6 +1,6 @@
 # Relatório técnico: viabilidade e arquitetura
 
-Versão 1.9.0, dezembro de 2026.
+Versão 1.9.1, dezembro de 2026.
 
 ## Conclusão
 
@@ -178,4 +178,6 @@ Timecode, MIDI, MSC, Art-Net, OSC, Ableton, REAPER, Myelin Director, tracking po
 - Mesa sem aparelhos (`NO OBJECTS FOUND`) é diferente de mesa que não informou o patch. No segundo caso, canais todos em zero são ignorados: zero significaria Pan e Tilt no limite.
 - O patch da mesa é lido ao conectar e conferido de novo enquanto faltar algum aparelho: a cada 3 s, e a cada 10 s depois de um minuto. Antes, um aparelho criado depois só respondia ao religar a saída.
 - `ClearSelection` sem nada selecionado dá #72 no onPC. Isso interrompia a liberação e o PARAR, e os valores ficavam no programmer.
-- Pendente: com um efeito rodando na mesa, os aparelhos importados o acompanham, e um efeito relativo se soma ao que vem da Saída ao vivo. Falta medir no onPC se `Stomp` no programmer resolve e como ele é solto.
+- Efeitos da mesa sobre a Saída ao vivo, medido no onPC 3.9.63.11: com um efeito relativo rodando, `Attribute "TILT" At 0` não para o aparelho, porque o efeito se soma. `Fixture N; Stomp` depois do valor segura o efeito nos atributos que estão no programmer. `Off Attribute` e `ClearAll` soltam, e a mesa volta ao que rodava. A Saída ao vivo envia `Stomp` na primeira vez que comanda cada atributo.
+- **Assumir controle** liga a Saída ao vivo e leva Pan e Tilt a zero. Teste no onPC com 14 aparelhos importados e um efeito rodando: parados no centro em 0,35 s, e movimento de volta ao soltar.
+- Trocar de projeto, apagar um aparelho ou mudar o ID dele solta na mesa o que estava preso. Antes, os valores ficavam no programmer sem dono.

@@ -89,3 +89,8 @@ test('soltar aparelhos continua quando não há nada selecionado', async () => {
   const { releaseLines } = await import('../src/shared/ma.ts'), { t, l, end } = await up('real'); t.log.length = 0;
   const r = await l.release(releaseLines([{ fid: 1, attrs: ['PAN', 'TILT'] }])); assert.ok(r.every(x => x.status === 'ok'), JSON.stringify(r)); assert.equal(r.length, 5); await end();
 });
+test('segurar o efeito vai sempre depois dos valores', async () => {
+  const { stompLines } = await import('../src/shared/ma.ts'), { t, l, end } = await up('real'); t.log.length = 0; const s = stompLines([1, 2]); assert.deepEqual(s, ['Fixture 1 + 2; Stomp']);
+  l.stream(['Fixture 1; Attribute "DIM" At 1']); l.stream(['Fixture 1; Attribute "PAN" At 5', ...s]); l.stream(['Fixture 2; Attribute "TILT" At 5', ...s]); await wait(300);
+  const all = t.log.join('; '); assert.equal(all.split('Stomp').length - 1, 1, all); assert.ok(all.indexOf('Stomp') > all.indexOf('"TILT"') && all.indexOf('Stomp') > all.indexOf('"PAN"'), all); await end();
+});

@@ -16,6 +16,8 @@ export function valueLines(perFixture: { fid: number; values: Values }[]): strin
   for (const { fid, values } of perFixture) for (const [a, v] of Object.entries(values)) { const k = `${a}|${num(v)}`; by.set(k, [...(by.get(k) ?? []), fid]); }
   return [...by].map(([k, ids]) => { const [a, v] = k.split('|'); return `Fixture ${list(ids)}; Attribute "${a}" At ${v}`; });
 }
+/** Segura os efeitos e sequences da mesa nos atributos que já estão no programmer. Sem isso, um efeito relativo se soma ao valor enviado. Off Attribute solta. */
+export const stompLines = (fids: number[]): string[] => Array.from({ length: Math.ceil(fids.length / 30) }, (_, i) => `Fixture ${fids.slice(i * 30, i * 30 + 30).join(' + ')}; Stomp`);
 export const releaseLines = (items: { fid: number; attrs: string[] }[]): string[] => {
   const by = new Map<string, number[]>(); for (const { fid, attrs } of items) for (const a of attrs) by.set(a, [...(by.get(a) ?? []), fid]);
   const sel = new Map<string, string[]>(); for (const [a, ids] of by) sel.set(list(ids), [...(sel.get(list(ids)) ?? []), a]);
@@ -64,7 +66,7 @@ export function effectBlock(c: Ctx, e: Effect): Block {
 const MAX_STEPS = 240;
 /** Para repetir, a cue 1 também é disparada por tempo. Um "Goto Cue 1" na última cue pula o último passo e pode religar a sequence depois do Off (medido no onPC 3.9.63.11). */
 /** Na primeira cue, segura os efeitos da mesa nos mesmos atributos. Sem isso, um efeito relativo de outra sequence se soma ao movimento. Medido no onPC 3.9.63. */
-const stomp = (lines: string[]) => { const f = [...new Set(lines.flatMap(l => (/^Fixture ([\d+ ]+)/.exec(l)?.[1] ?? '').split('+').map(Number).filter(Boolean)))]; return Array.from({ length: Math.ceil(f.length / 30) }, (_, i) => `Fixture ${f.slice(i * 30, i * 30 + 30).join(' + ')}; Stomp`); };
+const stomp = (lines: string[]) => { const f = [...new Set(lines.flatMap(l => (/^Fixture ([\d+ ]+)/.exec(l)?.[1] ?? '').split('+').map(Number).filter(Boolean)))]; return stompLines(f); };
 function timeline(type: string, name: string, seq: number, steps: { dt: number; fade: number; lines: string[] }[], loop: boolean, warnings: string[]): Block {
   const s = `Sequence ${seq}`;
   return { type, name, ref: s, needs: [], warnings, lines: steps.length ? ['ClearAll', ...steps.flatMap((st, i) => {
