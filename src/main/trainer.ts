@@ -57,7 +57,7 @@ export function startTrainer(port = 0, opt: { password?: string } = {}): Promise
     if ((m = c.match(/^Dmx (\d+)\.(\d+) At ([\d.]+)$/i))) { state.dmx[(+m[1] - 1) * 512 + +m[2] - 1] = Math.round(+m[3] * 2.55); return ''; }
     if ((m = c.match(/^(?:Go|Off) (Sequence \d+)$/i)) && !objects.has(norm(m[1]))) return 'Error #72: COMMAND NOT EXECUTED';
     if ((m = c.match(/^Delete ((?:Sequence|Effect) \S+) \/nc$/i))) { const k = norm(m[1]); if (!objects.has(k)) return 'Error #14: OBJECT DOES NOT EXIST'; for (const x of [...objects.keys()]) if (x === k || x.startsWith(`${k} Cue`)) objects.delete(x); return ''; }
-    if (/^(Assign|Clear|Off|On|Go|Goto|At|Attribute|SelFix|Macro|Release|Blackout|Highlight|Set)/i.test(c)) return '';
+    if (/^(Assign|Clear|Off|On|Go|Goto|At|Attribute|SelFix|Macro|Release|Blackout|Highlight|Set|Stomp)/i.test(c)) return '';
     if ((m = c.match(/^LUA ".*for b=(\d+),(\d+) do.*feedback\('(\w+):'/i))) { const a = +m[1], t = m[3]; return Array.from({ length: +m[2] - a + 1 }, (_, i) => `${t}:${a + i}:${Buffer.from(state.dmx.slice((a + i) * 128, (a + i + 1) * 128)).toString('hex')}#`).join('\r\n'); }
     return 'Error #1: UNKNOWN COMMAND';
   };

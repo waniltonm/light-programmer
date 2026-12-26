@@ -63,11 +63,13 @@ export function effectBlock(c: Ctx, e: Effect): Block {
 }
 const MAX_STEPS = 240;
 /** Para repetir, a cue 1 também é disparada por tempo. Um "Goto Cue 1" na última cue pula o último passo e pode religar a sequence depois do Off (medido no onPC 3.9.63.11). */
+/** Na primeira cue, segura os efeitos da mesa nos mesmos atributos. Sem isso, um efeito relativo de outra sequence se soma ao movimento. Medido no onPC 3.9.63. */
+const stomp = (lines: string[]) => { const f = [...new Set(lines.flatMap(l => (/^Fixture ([\d+ ]+)/.exec(l)?.[1] ?? '').split('+').map(Number).filter(Boolean)))]; return Array.from({ length: Math.ceil(f.length / 30) }, (_, i) => `Fixture ${f.slice(i * 30, i * 30 + 30).join(' + ')}; Stomp`); };
 function timeline(type: string, name: string, seq: number, steps: { dt: number; fade: number; lines: string[] }[], loop: boolean, warnings: string[]): Block {
   const s = `Sequence ${seq}`;
   return { type, name, ref: s, needs: [], warnings, lines: steps.length ? ['ClearAll', ...steps.flatMap((st, i) => {
     const q = `Cue ${i + 1} ${s}`;
-    return [...st.lines, `Store ${q} /nc`, `Assign Fade ${num(st.fade)} ${q}`, ...(i || (loop && steps.length > 1) ? [`Assign ${q} /trig="time" /trigtime=${num(st.dt)}`] : [])];
+    return [...st.lines, ...(i ? [] : stomp(st.lines)), `Store ${q} /nc`, `Assign Fade ${num(st.fade)} ${q}`, ...(i || (loop && steps.length > 1) ? [`Assign ${q} /trig="time" /trigtime=${num(st.dt)}`] : [])];
   }), `Label ${s} "${maName(name)}"`, 'ClearAll'] : [] };
 }
 function bakedEffect(c: Ctx, e: Effect, fixtures: Fixture[]): Block {
@@ -85,6 +87,8 @@ export function motionBlock(c: Ctx, m: Motion): Block {
   const fx = m.fixtureIds.flatMap(id => c.project.fixtures.find(f => f.id === id) ?? []), prev: Record<string, Values> = {};
   const count = total ? Math.ceil(total / step) + 1 : 0, dt = count > 1 ? total / (count - 1) / 1000 : 0;
   const steps = Array.from({ length: count }, (_, k) => { const s = sampleMotion({ ...m, loop: false }, (k * total) / (count - 1), pts)!; return { dt, fade: m.interp === 'hold' ? 0 : dt, lines: valueLines(fx.flatMap(f => { const p = prof(c, f); if (!p) return []; const v = motionValues(m, s.p, f, p, prev[f.id]); prev[f.id] = v; return [{ fid: f.fid, values: v }]; })) }; });
+  // Desenho fechado em repetição: a última cue seria igual à primeira e pararia um passo a cada volta.
+  const a = pts[0], z = pts[pts.length - 1]; if (m.loop && steps.length > 3 && Math.hypot(a.x - z.x, a.y - z.y) < 0.02) steps.pop();
   if (!fx.length) warnings.push('Os aparelhos deste movimento foram excluídos do projeto. Abra o Gravador, em Editar, e escolha outros.');
   else if (!steps.some(s => s.lines.length)) warnings.push('A gravação não gera valores para os aparelhos escolhidos.');
   return timeline('Movimento', m.name, m.maId, steps.some(s => s.lines.length) ? steps : [], m.loop, warnings);

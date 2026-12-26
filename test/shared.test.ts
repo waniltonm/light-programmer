@@ -160,3 +160,8 @@ test('o facho segue o desenho na altura escolhida', async () => {
   const p = demo(), f = p.fixtures[0], pr = P.find(x => x.id === f.profileId)!, m: Motion = { id: 'm', maId: 5, name: 'x', space: 'stage', fixtureIds: [f.id], points: [], speed: 1, smooth: 0, interp: 'linear', loop: false, reverse: false, attrs: ['PAN', 'TILT'], targetHeight: 0, stepMs: 200 };
   for (const targetHeight of [0, 1.6]) for (const [x, y] of [[-3, 1], [0, 3], [4, 2], [5, 7]]) { const v = motionValues({ ...m, targetHeight }, { t: 0, x, y, v: {} }, f, pr), e = beamEnd(f, v.PAN, v.TILT, targetHeight); near(e.x, x, 0.05); near(e.y, y, 0.05); }
 });
+test('movimento segura efeitos da mesa e repete sem pausa', () => {
+  const p = demo(), points = Array.from({ length: 21 }, (_, i) => ({ t: i * 200, x: Math.sin((i / 20) * 2 * Math.PI), y: 3 + Math.cos((i / 20) * 2 * Math.PI), v: {} })), m: Motion = { id: 'm', maId: 5, name: 'x', space: 'stage', fixtureIds: p.fixtures.slice(0, 3).map(f => f.id), points, speed: 1, smooth: 0, interp: 'linear', loop: true, reverse: false, attrs: ['PAN', 'TILT'], targetHeight: 0, stepMs: 200 }, cues = (x: Motion) => motionBlock({ project: p, profiles: P }, x).lines;
+  const a = cues(m), k = a.findIndex(l => /; Stomp$/.test(l)); assert.equal(a.filter(l => /Stomp/.test(l)).length, 1); assert.match(a[k + 1], /^Store Cue 1 /);
+  assert.equal(a.filter(l => /^Store Cue/.test(l)).length, 20); assert.equal(cues({ ...m, loop: false }).filter(l => /^Store Cue/.test(l)).length, 21);
+});

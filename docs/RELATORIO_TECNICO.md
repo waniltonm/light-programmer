@@ -164,7 +164,10 @@ Timecode, MIDI, MSC, Art-Net, OSC, Ableton, REAPER, Myelin Director, tracking po
 
 - Um movimento guarda os aparelhos pelo identificador. Excluir um aparelho e ler o patch de novo cria outro identificador, e o movimento ficava sem aparelhos: nada era enviado e o aviso não dizia o motivo. Agora a exclusão limpa o movimento, a tela avisa e **Usar seleção** troca os aparelhos.
 - A edição fica em funções puras em `src/shared/motion.ts` (`cut`, `trimIdle`, `nudge`, `reshape`, `insertPoint`, `closePath`). O desfazer guarda até 60 estados por movimento, enquanto a tela está aberta.
-- Movimentos novos miram no piso (`targetHeight` 0). Com 1,6 m, a luz no piso passava em mediana a 1,36 m da linha em uma gravação real de 22 s com 14 aparelhos; em 0, fica a menos de 0,01 m. Medido nas cues geradas, com interpolação linear. Não rodado no onPC.
+- Movimentos novos miram no piso (`targetHeight` 0). Com 1,6 m, a luz no piso passava em mediana a 1,36 m da linha em uma gravação real de 22 s com 14 aparelhos; em 0, fica a menos de 0,01 m. Medido nas cues geradas, com interpolação linear.
 - Sem a Saída ao vivo, a reprodução do Gravador tem prioridade na tela sobre o que a mesa está rodando.
 - **Loop** repete só a visualização. **Repetir** vale também para a mesa.
 - A mesa virtual aceita e guarda os comandos, mas não simula a saída DMX de cues.
+- Medido na saída DMX do onPC 3.9.63.11: círculo com 14 aparelhos, erro mediano de 0,01 m, 90% abaixo de 0,02 m, máximo de 0,92 m quando o alvo passa embaixo do aparelho. Gravação de 22 s com 4 aparelhos (110 cues): mediana de 0,01 m, máximo de 0,46 m, criada em 38 s. Parar agiu em 0,14 s.
+- Um efeito relativo de outra sequence se somava ao movimento (até 2,57 m de erro). A primeira cue agora leva `Stomp`, que segura os efeitos só nos atributos usados: um efeito de dimmer continuou rodando. A mesa desliga a outra sequence quando ela fica toda coberta, e ela não volta sozinha.
+- Em repetição, um desenho fechado não grava a última cue, igual à primeira. Antes parava um passo a cada volta.
