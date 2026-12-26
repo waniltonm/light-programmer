@@ -171,6 +171,11 @@ export function parseError(raw: string): string | null {
 }
 /** Sem resposta conhecida, assume que existe: é o lado seguro para não sobrescrever. */
 export function objectExists(raw: string): boolean { return !(/NO OBJECTS FOUND|DOES NOT EXIST/i.test(clean(raw))); }
+/** Nome do objeto na resposta de "List", ou vazio se a mesa não o mostrou. O onPC mostra "Effect 1.5" como "Effect 5". */
+export function nameIn(reply: string, ref: string): string {
+  const n = ref.split(' ')[1].replace(/^1\.(?=\d+$)/, x => (ref.startsWith('Effect') ? '' : x)).replace('.', '\\.');
+  return clean(reply).split('\n').map(l => new RegExp(`^\\S+\\s+${n}\\s+(?:${n}\\s+)?(\\S.*?)(?:\\s{2,}|$)`).exec(l)?.[1]).find(Boolean) ?? '';
+}
 export function parseList(raw: string): { no: string; name: string; line: string }[] {
   return clean(raw).split('\n').flatMap(line => { const m = line.match(/^\s*(?:(?:Fixture|Channel|Group|Preset|Effect|Sequence|Sequ|Cue|Exec|Executor|Macro)\s+)?(\d+(?:\.\d+)*)\s+(\S.*)$/i); return m ? [{ no: m[1], name: (m[2].startsWith(`${m[1]} `) ? m[2].slice(m[1].length).trim() : m[2]).split(/\s{2,}/)[0].replace(/^"|"$/g, ''), line: line.trim() }] : []; });
 }

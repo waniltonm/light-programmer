@@ -1,5 +1,5 @@
 import type { Block } from '../shared/ma.ts';
-import { clean, objectExists, sceneBlock } from '../shared/ma.ts';
+import { nameIn, objectExists, sceneBlock } from '../shared/ma.ts';
 import { collect, EVERYTHING } from '../shared/exporter.ts';
 import { isNative } from '../shared/fx.ts';
 import { api, attempt, byIds, confirm, get, seqClash, setSetting, toast } from './store.ts';
@@ -10,8 +10,6 @@ const sig = (b: Block) => { let h = 5381; for (const c of b.lines.join('\n')) h 
 const key = (b: Block) => `${get().project!.id}|${b.ref}`;
 export const remember = (b: Block) => setSetting('sent', { ...get().settings.sent, [key(b)]: sig(b) });
 const plain = (s: string) => s.replace(/[^\x20-\x7e]+/g, '').replace(/\s+/g, ' ').trim();
-/** Nome do objeto na resposta de "List", ou vazio se a mesa não o mostrou. */
-const nameIn = (reply: string, ref: string) => { const n = ref.split(' ')[1].replace('.', '\\.'); return clean(reply).split('\n').map(l => new RegExp(`^\\S+\\s+${n}\\s+(?:${n}\\s+)?(\\S.*?)(?:\\s{2,}|$)`).exec(l)?.[1]).find(Boolean) ?? ''; };
 
 /** O objeto e tudo de que ele depende, na ordem em que precisam ser criados. */
 export function chainOf(id: string): Block[] | null {

@@ -158,3 +158,4 @@ Timecode, MIDI, MSC, Art-Net, OSC, Ableton, REAPER, Myelin Director, tracking po
 - Um objeto com outro nome no mesmo número não é alterado. Um objeto deste projeto que mudou é apagado e recriado, com confirmação.
 - A saída ao vivo para durante a gravação, porque os valores dela entrariam nas cues. Antes do disparo, o programador libera os atributos que o efeito usa.
 - São 35 efeitos. Os 21 novos vão para a mesa em cues, com 2 a 32 passos por ciclo ou conforme o número de aparelhos. O Aleatório passou de 256 para 64 passos.
+- Medido no onPC 3.9.63.11 com 14 aparelhos, pela interface do programa: sete efeitos e um movimento criados, sete rodados. Os 14 aparelhos mudaram no DMX em todos e pararam no `Off`. Criar levou de 3 a 6 s, e 28 s no Aleatório. A leitura da saída espera durante a criação; antes disso, levava mais que o dobro.

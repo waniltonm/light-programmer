@@ -135,3 +135,9 @@ test('todos os efeitos viram passos na mesa', () => {
   assert.deepEqual(dim('altern', 4, 0), [100, 0, 100, 0]); assert.deepEqual(dim('altern', 4, 0.5), [0, 100, 0, 100]); assert.deepEqual(dim('fill', 4, 0.25), [100, 100, 100, 0]); assert.deepEqual(dim('fill', 4, 0.5), [0, 100, 100, 100]); assert.deepEqual(dim('centerout', 4, 0), [0, 100, 100, 0]); assert.deepEqual(dim('centerout', 4, 0.5), [100, 0, 0, 100]);
   const k = dim('comet', 6, 0.5); assert.ok(k[3] > k[2] && k[2] > k[1] && k[4] === 0, String(k));
 });
+test('nome do objeto na lista da mesa', async () => {
+  const { nameIn } = await import('../src/shared/ma.ts');
+  assert.equal(nameIn('Executing : List Effect 1.9001\n        No.  Name  Info\nEffect 9001 9001  LPT circle  (2)\n [Channel]>', 'Effect 1.9001'), 'LPT circle');
+  assert.equal(nameIn('Sequ 9002 9002  LPT star  On  On  Off', 'Sequence 9002'), 'LPT star'); assert.equal(nameIn('Group 9001 9001  LPT Todos', 'Group 9001'), 'LPT Todos'); assert.equal(nameIn('Position 2.9301 2.9301  LPV Cruzado no centro  Normal', 'Preset 2.9301'), 'LPV Cruzado no centro');
+  assert.equal(nameIn('Sequ 19002 19002  Outro  On', 'Sequence 9002'), ''); assert.equal(nameIn('WARNING, NO OBJECTS FOUND FOR LIST', 'Sequence 9002'), '');
+});

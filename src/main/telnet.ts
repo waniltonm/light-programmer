@@ -46,7 +46,7 @@ export class MaLink extends EventEmitter {
     // A mesa repete as respostas para todas as conexões do usuário: o código precisa ser só desta.
     const me = `LP${Math.random().toString(36).slice(2, 6)}z`; let n = 0, misses = 0;
     while (this.eye === eye) {
-      if (this.setup) { await new Promise(r => setTimeout(r, 200)); continue; }
+      if (this.setup || this.making) { await new Promise(r => setTimeout(r, 100)); continue; }
       const t = Date.now(), frame: DmxFrame = []; let whole = true;
       for (const [a, b] of runs(eye.blocks)) {
         const tag = `${me}${(n++).toString(36)}`, size = b - a + 1; const r = await this.push(readCommand(tag, a, b), 'Leitura da saída', 0, true, true, x => parseFrame(clean(x), tag).size === size);
@@ -154,7 +154,10 @@ export class MaLink extends EventEmitter {
     return out;
   }
   /** Cria um objeto na mesa: confere se o número está livre, envia e confere se passou a existir. */
-  async create(b: Block, overwrite = false): Promise<{ status: 'created' | 'exists' | 'failed' | 'simulated'; detail: string }> {
+  async create(b: Block, overwrite = false): ReturnType<MaLink['build']> { this.making++; try { return await this.build(b, overwrite); } finally { this.making--; } }
+  /** Durante a criação, a leitura da saída espera: as duas dividem a mesma conexão. */
+  private making = 0;
+  private async build(b: Block, overwrite: boolean): Promise<{ status: 'created' | 'exists' | 'failed' | 'simulated'; detail: string }> {
     if (!b.lines.length) return { status: 'failed', detail: b.warnings[0] ?? 'Nada para enviar.' };
     if (this.info.mode === 'sim') { await this.send(b.lines); return { status: 'simulated', detail: `${b.lines.length} comandos simulados.` }; }
     if (this.info.mode === 'test') return { status: 'failed', detail: 'O modo teste só permite consultas.' };
