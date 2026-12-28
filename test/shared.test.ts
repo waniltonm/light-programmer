@@ -5,9 +5,10 @@ import { aim, beamEnd, calibrate, deskRot, facing, fromDeskRot, NO_CAL, remount,
 import { FX, loopMs, sampleFx, isNative } from '../src/shared/fx.ts';
 import { duration, sampleMotion, simplify, smoothPoints } from '../src/shared/motion.ts';
 import { LayerStack } from '../src/shared/layers.ts';
-import { effectBlock, macroLines, motionBlock, objectExists, parseError, parseList, PROMPT, releaseLines, validateCommand, valueLines } from '../src/shared/ma.ts';
+import { effectBlock, macroBlock, macroLines, nameIn, motionBlock, objectExists, parseError, parseList, PROMPT, releaseLines, validateCommand, valueLines } from '../src/shared/ma.ts';
 import { buildPackage, EVERYTHING } from '../src/shared/exporter.ts';
 import type { Fixture, FxKind, Motion } from '../src/shared/types.ts';
+import { VERSIONS } from '../src/renderer/versions.ts'; import fs from 'node:fs';
 const beam = P[0], ctx = () => ({ project: demo(), profiles: P });
 const near = (a: number, b: number, e = 1e-6) => assert.ok(Math.abs(a - b) < e, `${a} ≠ ${b}`);
 
@@ -225,4 +226,23 @@ test('envio direto deixa de fora só os aparelhos que a mesa não tem', async ()
   const by = (r: string) => cut.find(b => b.ref === r)!; assert.deepEqual(by('Group 101').left, [1]); assert.deepEqual(by('Group 102').left, [11]); assert.deepEqual(by('Group 103').left, []); assert.deepEqual(by('Preset 4.101').left, [1, 11]); assert.ok(fidsOf(by('Preset 4.101').lines).has(2));
   const none = forDesk(c, new Set([21, 22, 23, 24]), make as never).find(b => b.ref === 'Group 103')!; assert.equal(none.lines.length, 0); assert.match(none.warnings[0], /Nenhum aparelho deste item está na mesa/);
   assert.equal(c.project.fixtures.length, 14);
+});
+
+test('macro direta: linhas, aspas e repetição sem fim', () => {
+  const c = ctx(), st = (kind: string, text?: string, seconds?: number) => ({ id: kind + text, kind, text, seconds }) as never, mac = (maId: number, ...steps: never[]) => ({ id: `m${maId}`, maId, name: 'A "b"', steps });
+  const b = macroBlock(c, mac(300, st('execGo', '1.102'), st('wait', undefined, 1.5), st('comment', 'x'), st('cmd', 'Attribute "DIM" At 0; ClearAll')));
+  assert.deepEqual(b.lines, ['Store Macro 1.300', 'Store Macro 1.300.1 Thru 1.300.3', 'Assign Macro 1.300.1 /cmd="Go Executor 1.102"', 'Assign Macro 1.300.2 /wait=1.5', 'Assign Macro 1.300.3 /cmd="Attribute DIM At 0; ClearAll"', 'Label Macro 1.300 "A b"']); for (const l of b.lines) assert.equal(validateCommand(l).error, undefined, l);
+  assert.equal(macroBlock(c, mac(300, st('wait', undefined, 1))).lines[1], 'Store Macro 1.300.1'); assert.match(macroBlock(c, mac(300, st('cmd', 'Label Group 1 "a b"'))).warnings[0], /aspas/); assert.equal(macroBlock(c, mac(300, st('comment', 'x'))).lines.length, 0);
+  for (const s of [st('macro', '300'), st('cmd', 'Macro 1.300'), st('cmd', 'Go Macro 300')]) assert.match(macroLines(c, mac(300, s)).errors[0], /chama a si mesma/);
+  const a = mac(300, st('macro', '301')), d = mac(301, st('macro', '300')); c.project.macros.push(a, d); assert.match(macroLines(c, a).errors[0], /macro 301 chama esta de volta/);
+  c.project.macros = [a, mac(301, st('wait', undefined, 1))]; assert.deepEqual(macroLines(c, a).errors, []); assert.deepEqual(macroLines(c, a).needs, ['Macro 1.301']);
+  assert.equal(nameIn('Executing : List Macro 1.901\n          No.  Name       CLI  Timing  Info\nMacro 901 901  LP medida  On   On             (4)', 'Macro 1.901'), 'LP medida');
+});
+
+test('histórico de versões: a primeira é a do programa, em ordem e sem repetir', () => {
+  assert.equal(VERSIONS[0].v, JSON.parse(fs.readFileSync('package.json', 'utf8')).version); const n = VERSIONS.map(x => x.v.split('.').reduce((a, b) => a * 100 + Number(b), 0));
+  for (let i = 1; i < n.length; i++) assert.ok(n[i] < n[i - 1], VERSIONS[i].v); for (const x of VERSIONS) assert.ok((x.novo?.length ?? 0) + (x.corrigido?.length ?? 0), x.v);
+});
+test('efeito com grupo excluído diz o motivo', () => {
+  const c = ctx(); for (const kind of ['circle', 'dimchase'] as FxKind[]) { const e = { ...c.project.effects[0], kind, groupId: 'nao-existe' }, b = effectBlock(c, e); assert.equal(b.lines.length, 0); assert.match(b.warnings.join(), /grupo deste efeito foi excluído/); }
 });

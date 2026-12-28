@@ -31,6 +31,7 @@ export const releaseLines = (items: { fid: number; attrs: string[] }[]): string[
 export interface Block { key?: { at: string; page: number; lines: string[] }; type: string; name: string; ref: string; lines: string[]; warnings: string[]; needs: string[] }
 export interface Ctx { project: Project; profiles: Profile[] }
 const prof = (c: Ctx, f: Fixture) => c.profiles.find(p => p.id === f.profileId);
+const NO_GROUP = 'O grupo deste efeito foi excluído. Escolha outro na tela Efeitos.';
 export const fixturesOf = (c: Ctx, groupId?: string): Fixture[] => (c.project.groups.find(g => g.id === groupId)?.fixtureIds ?? []).flatMap(id => c.project.fixtures.find(f => f.id === id) ?? []);
 /** Número do efeito no pool Effects. */
 export const fxNo = (e: Effect) => e.fxId ?? e.maId;
@@ -61,7 +62,7 @@ export function effectBlock(c: Ctx, e: Effect): Block {
   else tilt(FORMS.sin);
   const id = `1.${fxNo(e)}`, span = phaseSpan(e), g = c.project.groups.find(x => x.id === e.groupId);
   return {
-    type: 'Efeito nativo', name: e.name, ref: `Effect ${id}`, needs: g ? [`Group ${g.maId}`] : [], warnings: pos.length ? [] : ['O grupo não tem aparelhos com Pan/Tilt.'],
+    type: 'Efeito nativo', name: e.name, ref: `Effect ${id}`, needs: g ? [`Group ${g.maId}`] : [], warnings: pos.length ? [] : [g ? 'O grupo não tem aparelhos com Pan/Tilt.' : NO_GROUP],
     // O efeito precisa existir antes da primeira linha: sem isso, o onPC 3.9.63.11 responde #14 OBJECT DOES NOT EXIST.
     lines: pos.length ? ['ClearAll', `Store Effect ${id} /nc`, ...lines.flatMap(([attr, form, size, k], i) => [
       ...pos.map(f => `SelFix Fixture ${f.fid}`), `Store Effect ${id}.${i + 1} /o /nc`, `Assign Attribute "${attr}" Effect ${id}.${i + 1}`, `Assign Form ${form} Effect ${id}.${i + 1}`,
@@ -86,7 +87,7 @@ function bakedEffect(c: Ctx, e: Effect, fixtures: Fixture[]): Block {
   if (count < wanted) warnings.push(`Reduzido de ${wanted} para ${count} passos.`);
   const steps = Array.from({ length: n ? count : 0 }, (_, k) => ({ dt: total / count / 1000, fade: chase ? 0 : total / count / 1000, lines: valueLines(fixtures.flatMap((f, i) => { const p = prof(c, f); return p ? [{ fid: f.fid, values: sampleFx(e, p, i, n, (k * total) / count + (chase ? 1 : 0)) }] : []; })) }));
   const useful = steps.some(s => s.lines.length) ? steps : [];
-  if (!useful.length) warnings.push('Nenhum aparelho do grupo tem os atributos deste efeito.');
+  if (!useful.length) warnings.push(c.project.groups.some(g => g.id === e.groupId) ? 'Nenhum aparelho do grupo tem os atributos deste efeito.' : NO_GROUP);
   return keyed(timeline('Efeito em cues', e.name, e.maId, useful, true, warnings), e.maId, e.key);
 }
 export function motionBlock(c: Ctx, m: Motion): Block {
@@ -139,6 +140,17 @@ export function sceneBlock(c: Ctx, s: Scene): Block {
 export const nativeCue = (c: Ctx, e: Effect): Block => keyed({ ...sceneBlock(c, { id: e.id, maId: e.maId, name: e.name, category: '', executor: '', cues: [{ id: 'q', name: e.name, fade: 0.5, delay: 0, trig: 'go', trigTime: 0, items: [{ id: 'i', groupId: e.groupId, kind: 'effect', refId: e.id }] }] }), type: 'Efeito nativo' }, e.maId, e.key);
 
 export interface MacroLine { text: string; delay?: number }
+/** Números das macros que esta chama, por passo próprio ou por comando livre. */
+const calls = (m: MacroObj): number[] => m.steps.flatMap(s => (s.kind === 'macro' ? [Number(s.text)] : s.kind === 'cmd' ? [...(s.text ?? '').matchAll(/\bMacro (?:1\.)?(\d+)/gi)].map(x => Number(x[1])) : [])).filter(Boolean);
+/** Verdadeiro se, começando pela macro n, a execução chega na macro alvo. */
+function reaches(c: Ctx, n: number, goal: number, seen = new Set<number>()): boolean { if (n === goal) return true; if (seen.has(n)) return false; seen.add(n); return c.project.macros.filter(x => x.maId === n).some(x => calls(x).some(k => reaches(c, k, goal, seen))); }
+/** Macro criada linha por linha no pool. A mesa corta o texto de /cmd na primeira aspa interna. Medido no onPC 3.9.63.11. */
+export function macroBlock(c: Ctx, m: MacroObj): Block {
+  const r = macroLines(c, m), ref = `Macro 1.${m.maId}`, text = r.lines.map(l => l.text.replace(/\bAttribute "(\w+)"/gi, 'Attribute $1')), quoted = text.find(t => t.includes('"')), warnings = [...r.errors];
+  if (quoted) warnings.push(`O comando ${quoted} tem aspas, e a mesa não as aceita neste envio. Tire as aspas ou use a tela Exportar.`); if (!warnings.length && !text.length) warnings.push('A macro só tem anotações. Adicione uma ação.');
+  const lines = warnings.length ? [] : [`Store ${ref}`, `Store ${ref}.1${text.length > 1 ? ` Thru ${ref.slice(6)}.${text.length}` : ''}`, ...r.lines.map((l, i) => `Assign ${ref}.${i + 1} ${l.delay ? `/wait=${num(l.delay)}` : `/cmd="${text[i]}"`}`), `Label ${ref} "${maName(m.name)}"`];
+  return { type: 'Macro', name: m.name, ref, lines, warnings, needs: r.needs };
+}
 export function macroLines(c: Ctx, m: MacroObj): { lines: MacroLine[]; errors: string[]; needs: string[] } {
   const lines: MacroLine[] = [], errors: string[] = [], needs = new Set<string>(); let cond = '';
   m.steps.forEach((s, i) => {
@@ -148,12 +160,13 @@ export function macroLines(c: Ctx, m: MacroObj): { lines: MacroLine[]; errors: s
     else if (s.kind === 'effect') { const e = c.project.effects.find(x => x.id === s.ref); if (e) { const r = isNative(e) ? `Effect 1.${fxNo(e)}` : `Sequence ${e.maId}`; text = isNative(e) ? `At ${r}` : `Go ${r}`; needs.add(r); } else errors.push(`${at}: escolha um efeito.`); }
     else if (s.kind === 'wait') { if (!((s.seconds ?? 0) > 0)) errors.push(`${at}: informe um tempo maior que zero.`); else { lines.push({ text: '', delay: s.seconds }); return; } }
     else if (s.kind === 'execGo' || s.kind === 'execOff') { if (/^\d+(\.\d+)?$/.test(s.text ?? '')) text = `${s.kind === 'execGo' ? 'Go' : 'Off'} Executor ${s.text}`; else errors.push(`${at}: informe o executor, por exemplo 1.5.`); }
-    else if (s.kind === 'macro') { if (/^\d+$/.test(s.text ?? '')) text = `Macro 1.${s.text}`; else errors.push(`${at}: informe o número da macro.`); }
+    else if (s.kind === 'macro') { if (/^\d+$/.test(s.text ?? '')) { text = `Macro 1.${Number(s.text)}`; if (Number(s.text) !== m.maId) needs.add(text); } else errors.push(`${at}: informe o número da macro.`); }
     else if (s.kind === 'if') { if (/^\$\w+\s*(==|<|>)\s*[\w."]+$/.test(s.text ?? '')) { cond = `[${s.text}] `; return; } errors.push(`${at}: use o formato $variavel==valor.`); }
     else if (s.kind === 'comment') return;
     else { const v = validateCommand(s.text ?? ''); if (v.error) errors.push(`${at}: ${v.error}`); text = (s.text ?? '').trim(); }
     if (text) { lines.push({ text: cond + text }); cond = ''; }
   });
+  m.steps.forEach((s, i) => { const k = calls({ ...m, steps: [s] }), n = k.find(x => reaches(c, x, m.maId)); if (n !== undefined) errors.push(`Passo ${i + 1}: ${n === m.maId ? 'a macro chama a si mesma' : `a macro ${n} chama esta de volta`} e se repetiria sem parar. Apague o passo ou escolha outra macro.`); });
   if (cond) errors.push('Há uma condição sem ação depois dela.');
   if (!m.steps.length) errors.push('A macro não tem passos.');
   return { lines, errors, needs: [...needs] };
@@ -189,7 +202,7 @@ export function parseError(raw: string): string | null {
 export function objectExists(raw: string): boolean { return !(/NO OBJECTS FOUND|DOES NOT EXIST/i.test(clean(raw))); }
 /** Nome do objeto na resposta de "List", ou vazio se a mesa não o mostrou. O onPC mostra "Effect 1.5" como "Effect 5". */
 export function nameIn(reply: string, ref: string): string {
-  const n = ref.split(' ')[1].replace(/^1\.(?=\d+$)/, x => (ref.startsWith('Effect') ? '' : x)).replace('.', '\\.');
+  const n = ref.split(' ')[1].replace(/^1\.(?=\d+$)/, x => (/^(Effect|Macro)/.test(ref) ? '' : x)).replace('.', '\\.');
   return clean(reply).split('\n').map(l => new RegExp(`^\\S+\\s+${n}\\s+(?:${n}\\s+)?(\\S.*?)(?:\\s{2,}|$)`).exec(l)?.[1]).find(Boolean) ?? '';
 }
 export function parseList(raw: string): { no: string; name: string; line: string }[] {

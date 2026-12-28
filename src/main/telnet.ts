@@ -172,8 +172,9 @@ export class MaLink extends EventEmitter {
     let lines = b.lines;
     if (before) {
       if (!overwrite) return { status: 'exists', detail: `${b.ref} já existe na mesa.` };
-      if (!/^(Group|Preset) /.test(b.ref)) return { status: 'failed', detail: `${b.ref} já existe. Escolha um número livre.` };
-      lines = lines.map(l => (l.startsWith('Store ') ? `${l} /o` : l));
+      if (/^Macro /.test(b.ref)) { const d = await this.push(`Delete ${b.ref} /nc`); if (d.status !== 'ok') return { status: 'failed', detail: `A mesa não apagou a versão antiga: ${d.error}` }; }
+      else if (!/^(Group|Preset) /.test(b.ref)) return { status: 'failed', detail: `${b.ref} já existe. Escolha um número livre.` };
+      else lines = lines.map(l => (l.startsWith('Store ') ? `${l} /o` : l));
     }
     for (const l of packValues(lines)) { const r = await this.push(l); if (r.status !== 'ok') return { status: 'failed', detail: `"${l}": ${r.error}` }; }
     return (await look()) ? { status: 'created', detail: `${b.ref} criado e conferido.` } : { status: 'failed', detail: `A mesa não confirmou ${b.ref}.` };

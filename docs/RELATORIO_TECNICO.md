@@ -161,6 +161,19 @@ Timecode, MIDI, MSC, Art-Net, OSC, Ableton, REAPER, Myelin Director, tracking po
 - O executor só é trocado depois de confirmação. Se estiver ocupado, o programa usa `Delete Executor p.n /nc` antes de ligar o novo. A sequence antiga continua no pool.
 - Efeito nativo tem dois números: o do pool Effects (`fxId`) e o da sequence que o chama (`maId`). Sem `fxId`, os dois são iguais, como antes.
 
+### Histórico de versões (1.9.8)
+
+- `src/renderer/versions.ts` guarda o que mudou em cada versão. A primeira da lista precisa ser a do `package.json`, e um teste confere isso. Ela aparece na tela inicial e no aviso de atualização; a tela Versões mostra todas.
+- `Pick` aceita `gone`, o texto para um item que não existe mais. Sem ele, o navegador mostra a primeira opção como se estivesse escolhida.
+
+### Macros diretas e exclusão (1.9.7)
+
+- Medido no onPC 3.9.63.11: `Store Macro 1.N`, `Store Macro 1.N.1 Thru 1.N.k`, `Assign Macro 1.N.i /cmd="..."`, `Assign Macro 1.N.i /wait=1.5` e `Label Macro 1.N "..."` são aceitos. `List Macro 1.N` mostra o objeto como `Macro N`.
+- O texto de `/cmd` é cortado na primeira aspa interna, com ou sem barra invertida. O programa tira as aspas de `Attribute "X"` e recusa os outros casos, que continuam possíveis pela tela Exportar.
+- `Delete Macro 1.N /nc` com o número vazio responde `NO OBJECTS FOUND FOR DELETE`, sem erro.
+- Uma macro que já está na mesa é apagada e refeita ao atualizar.
+- Excluir da mesa é opcional e só alcança o que foi enviado por este projeto ou tem o mesmo nome. Um executor só é apagado se ainda tiver a sequence do item.
+
 ### Aprender aparelho (1.9.3)
 
 - Os faders usam o teste de DMX da mesa, `Dmx u.c At v`, que tem prioridade sobre programmer e executores. `Off Dmx u.a Thru u.b` solta.
