@@ -49,6 +49,8 @@ const known = (f: Fixture) => matchOf(f) === 'same';
 const addressOf = (f: Fixture) => { if (!patch) return (f.universe - 1) * 512 + f.address; const d = known(f) ? patch.get(f.fid) : undefined; return d && (d.universe - 1) * 512 + d.address; };
 /** Aparelhos do projeto que a mesa não tem, ou que lá são outro aparelho. Eles só existem neste programa. */
 export const outside = () => (get().link.state !== 'online' || get().link.mode === 'sim' ? [] : (get().project?.fixtures ?? []).filter(f => !known(f)).map(f => ({ fid: f.fid, other: matchOf(f) === 'other' })));
+/** IDs que a mesa não tem. Lê o patch de novo antes, porque alguém pode ter acabado de criar o aparelho. */
+export async function absent(): Promise<Set<number>> { const now = () => outside().filter(x => !x.other).map(x => x.fid); if (now().length) await loadPatch(); return new Set(now()); }
 /** O que já está ocupado na mesa, para sugerir ID e endereço livres nos dois lados. */
 export const deskRows = (): DeskRow[] => (get().link.state === 'online' ? [...(patch?.values() ?? [])] : []);
 function watchList() { const s = new Set<number>(); for (const f of get().project?.fixtures ?? []) { const a = addressOf(f), p = profileOf(f); if (a && p) for (let b = (a - 1) >> 7; b <= (a + p.footprint - 2) >> 7; b++) s.add(b); } return [...s].sort((a, b) => a - b); }

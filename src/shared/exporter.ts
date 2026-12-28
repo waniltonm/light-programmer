@@ -25,6 +25,15 @@ export function collect(c: Ctx, sel: Selection): Block[] {
   const p = c.project;
   return [...(sel.groups ? p.groups.map(g => groupBlock(c, g)) : []), ...(sel.presets ? p.presets.map(x => presetBlock(c, x)) : []), ...(sel.effects ? p.effects.flatMap(e => [effectBlock(c, e), ...(e.key && isNative(e) ? [nativeCue(c, e)] : [])]) : []), ...(sel.motions ? p.motions.map(m => motionBlock(c, m)) : []), ...(sel.scenes ? p.scenes.map(s => sceneBlock(c, s)) : [])];
 }
+export const fidsOf = (lines: string[]) => new Set(lines.flatMap(l => [...l.matchAll(/Fixture ([\d+ ]+)/g)].flatMap(m => m[1].split('+').map(Number).filter(Boolean))));
+/** Bloco pronto para esta mesa. left: IDs que ela não tem e que ficaram de fora. */
+export interface DeskBlock extends Block { left: number[] }
+/** Um ID ausente faz a mesa recusar o comando inteiro. Por isso, o envio direto gera os objetos sem ele. O pacote exportado continua completo. */
+export function forDesk(c: Ctx, gone: Set<number>, make: (c: Ctx) => Block[]): DeskBlock[] {
+  const full = make(c); if (!gone.size) return full.map(b => ({ ...b, left: [] }));
+  const cut = make({ ...c, project: { ...c.project, fixtures: c.project.fixtures.filter(f => !gone.has(f.fid)) } });
+  return cut.map((b, i) => { const left = [...fidsOf(full[i].lines)].filter(n => gone.has(n)).sort((x, y) => x - y); return { ...b, left, warnings: full[i].lines.length && !b.lines.length ? ['Nenhum aparelho deste item está na mesa. Em Aparelhos, use Enviar patch para a mesa.'] : b.warnings }; });
+}
 export function check(c: Ctx, sel: Selection, blocks: Block[]): Issue[] {
   const out: Issue[] = [], refs = new Map<string, string>();
   const p = c.project;

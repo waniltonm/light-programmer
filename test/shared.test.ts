@@ -216,3 +216,13 @@ test('aprender aparelho: canais testados viram perfil válido', async () => {
   for (let v = 0; v <= 255; v++) { const m = /^Dmx 2\.7 At ([\d.]+)$/.exec(dmxLine(2, 7, v))!; assert.equal(Math.floor(+m[1] * 2.55 + 1e-6), v); } assert.equal(validateCommand(dmxLine(1, 1, 9)).error, undefined);
   assert.deepEqual(dmxOff(['1.5', '1.3', '1.4', '2.1', '1.9']), ['Off Dmx 1.3 Thru 1.5', 'Off Dmx 1.9', 'Off Dmx 2.1']);
 });
+
+test('envio direto deixa de fora só os aparelhos que a mesa não tem', async () => {
+  const { collect, fidsOf, forDesk } = await import('../src/shared/exporter.ts'), c = { project: demo(), profiles: P }, make = (x: typeof c) => collect(x, { ...EVERYTHING, macros: false });
+  const same = forDesk(c, new Set(), make as never), full = make(c); assert.deepEqual(same.map(b => b.lines), full.map(b => b.lines)); assert.ok(same.every(b => !b.left.length));
+  const cut = forDesk(c, new Set([1, 11]), make as never); assert.deepEqual(cut.map(b => b.ref), full.map(b => b.ref));
+  for (const b of cut) { const f = fidsOf(b.lines); assert.ok(!f.has(1) && !f.has(11), b.name); }
+  const by = (r: string) => cut.find(b => b.ref === r)!; assert.deepEqual(by('Group 101').left, [1]); assert.deepEqual(by('Group 102').left, [11]); assert.deepEqual(by('Group 103').left, []); assert.deepEqual(by('Preset 4.101').left, [1, 11]); assert.ok(fidsOf(by('Preset 4.101').lines).has(2));
+  const none = forDesk(c, new Set([21, 22, 23, 24]), make as never).find(b => b.ref === 'Group 103')!; assert.equal(none.lines.length, 0); assert.match(none.warnings[0], /Nenhum aparelho deste item está na mesa/);
+  assert.equal(c.project.fixtures.length, 14);
+});
