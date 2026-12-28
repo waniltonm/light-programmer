@@ -2,13 +2,14 @@ import { useSyncExternalStore } from 'react';
 import { LayerStack } from '../shared/layers.ts';
 import { Sync } from '../shared/sync.ts';
 import { clamp, type Effect, type Fixture, type Motion, type MotionPoint, type Target, type Values, type Vec3 } from '../shared/types.ts';
-import { aim } from '../shared/geometry.ts';
+import { aim, mountDiff, mountOk } from '../shared/geometry.ts';
 import { channelOf, capabilities, clampValues, colorValues, fromDmx } from '../shared/profiles.ts';
 import { sampleFx } from '../shared/fx.ts';
 import { duration, motionValues, sampleMotion, smoothPoints } from '../shared/motion.ts';
 import { type DeskRow, type Match, matchDesk, readRows } from '../shared/deskmap.ts';
 import type { DeskType } from '../shared/patch.ts';
-import { parseMaster, releaseLines, stompLines, valueLines } from '../shared/ma.ts';
+import { dmxLine, dmxOff } from '../shared/learn.ts';
+import { type DeskMount, parseMaster, parseMount, releaseLines, stompLines, valueLines } from '../shared/ma.ts';
 import { api, byIds, confirm, get, profileOf, set, toast } from './store.ts';
 
 /** Motor em tempo real. live = o que pode ir à mesa; preview = só na tela. */
@@ -91,6 +92,31 @@ async function watchPatch() {
 export async function reloadPatch(off = (get().project?.fixtures ?? []).filter(f => !known(f))) {
   if (await loadPatch()) return; const ids = new Set(get().project?.fixtures.map(f => f.id)), back = off.filter(f => ids.has(f.id) && known(f)); if (!back.length) return; tryAt = 0; looks = 0;
   for (const f of back) { unhold(f.id, Object.keys(sent.get(f.id) ?? {})); sent.delete(f.id); } bump(); toast(`${back.length} ${back.length === 1 ? 'aparelho passou' : 'aparelhos passaram'} a responder pela mesa: ${back.slice(0, 8).map(f => f.fid).join(', ')}${back.length > 8 ? '...' : ''}.`);
+}
+export interface MountRow { fid: number; m: DeskMount }
+/** Montagem de cada aparelho no Stage da mesa, com a hora da leitura. */
+const stage = new Map<number, { m: DeskMount | null; at: number }>();
+export async function deskMounts(fids: number[]): Promise<MountRow[]> {
+  if (!fids.length) return []; const r = await api.send(fids.map(n => `List Fixture ${n}.1`)), t = performance.now();
+  return r.flatMap((x, i) => { const m = x.status === 'ok' ? parseMount(x.reply) : null; stage.set(fids[i], { m, at: t }); return m ? [{ fid: fids[i], m }] : []; });
+}
+/** Aparelhos apontados para um ponto do palco. Só neles a montagem importa: o ângulo é calculado a partir dela. */
+const aimed = new Set<string>(); let mute = '';
+export const noteAim = (ids: string[]) => ids.forEach(id => aimed.add(id));
+function aiming(): Fixture[] {
+  const pj = get().project; if (!pj) return []; const ids = new Set<string>(); for (const id of aimed) if (live.layers.get('prog')?.values.get(id)?.PAN !== undefined) ids.add(id); else aimed.delete(id);
+  for (const k of tracks.values()) k.target.fixtureIds.forEach(id => ids.add(id)); if (motion?.m.space === 'stage') motion.m.fixtureIds.forEach(id => ids.add(id));
+  // Com calibração, a mira segue as medidas do aparelho real, e não o Stage.
+  return pj.fixtures.filter(f => ids.has(f.id) && !f.cal?.points.length && channelOf(profileOf(f), 'PAN') && known(f));
+}
+/** Aparelhos em uso na mira que estão em outro lugar ou virados no Stage da mesa. Lá, o facho cai em outro ponto. */
+export const mountOff = (): number[] => { if (get().link.state !== 'online' || get().link.mode === 'sim') return []; const l = aiming().filter(f => { const s = stage.get(f.fid)?.m; return s && !mountOk(mountDiff(f, s)); }).map(f => f.fid); return l.length && l.join() === mute ? [] : l; };
+export const muteMounts = () => { mute = mountOff().join(); bump(); };
+let mounting = false;
+async function watchMounts() {
+  const { link } = get(); if (link.state !== 'online' || link.mode === 'sim') { stage.clear(); mute = ''; return; } if (mounting || hold || !patch) return;
+  const t = performance.now(), need = aiming().filter(f => { const s = stage.get(f.fid); return !s || t - s.at > 60000; }).slice(0, 40); if (!need.length) return;
+  mounting = true; try { await deskMounts(need.map(f => f.fid)); bump(); } catch { /* a conexão caiu: lê de novo quando voltar */ } finally { mounting = false; }
 }
 /** A leitura liga sozinha ao conectar e volta depois de uma queda. Desligar no botão vale até ligar de novo. */
 let wantDesk = true, tryAt = 0;
@@ -189,12 +215,24 @@ function applyOverrides(t: Target) {
   for (const f of byIds(t.fixtureIds)) { const p = profileOf(f); if (!p) continue; const v = clampValues(p, { ...(t.dimmer !== undefined && { DIM: t.dimmer }), ...(t.zoom !== undefined && { ZOOM: t.zoom }), ...(t.colorHex && colorValues(p, t.colorHex)?.values) }); if (Object.keys(v).length) live.set(own, `Ajuste: ${t.name}`, 6, f.id, v); }
 }
 export async function untrack(id: string) { tracks.delete(id); await release(`trk:${id}`); await release(`ovr:${id}`); }
-export async function releaseAll() { fx = null; preview = null; motion = null; tracks.clear(); const r: Record<string, string[]> = live.controlled(); live.layers.clear(); await free(r); }
+/** Teste de canais DMX, da tela Aprender aparelho. Os valores ficam aqui; só vão à mesa com o envio ligado. */
+const probe = new Map<string, number>(), probed = new Set<string>(); let probing = false;
+export const probeOn = () => probing;
+export const probeValue = (u: number, c: number) => probe.get(`${u}.${c}`) ?? 0;
+export function probeSet(u: number, c: number, v: number) { const k = `${u}.${c}`; if (c < 1 || c > 512) return; probe.set(k, clamp(Math.round(v), 0, 255)); if (probing) { probed.add(k); api.stream([dmxLine(u, c, v)]); } bump(); }
+export function probeStart() { const { link } = get(); if (link.state !== 'online' || link.mode !== 'real') return toast('Conecte à mesa e entre no modo Real.', 'bad'); probing = true; for (const [k, v] of probe) if (v) { const [u, c] = k.split('.').map(Number); probeSet(u, c, v); } bump(); }
+/** Devolve os canais à mesa. Com clear, os faders também voltam a zero. */
+export async function probeStop(clear = false, keep = false) {
+  const l = dmxOff([...probed]); probed.clear(); if (!keep) probing = false; if (clear) probe.clear(); bump(); if (!l.length) return;
+  if (get().link.state !== 'online') { toast('Sem conexão: os canais testados continuam presos na mesa. Digite nela: Off Dmx Thru', 'bad'); return; }
+  for (const v of sent.values()) for (const a in v) v[a] = NaN; const r = await api.release(l); if (r.some(x => x.status !== 'ok')) toast('A mesa não confirmou a liberação dos canais. Digite nela: Off Dmx Thru', 'bad');
+}
+export async function releaseAll() { await probeStop(); fx = null; preview = null; motion = null; tracks.clear(); const r: Record<string, string[]> = live.controlled(); live.layers.clear(); await free(r); }
 export async function panic() {
   const items = [...sent.keys()].filter(id => sentFid.has(id)).map(id => ({ fid: sentFid.get(id)!, attrs: Object.keys(sent.get(id)!) })).filter(x => x.attrs.length);
   set({ out: false }); fx = null; preview = null; motion = null; tracks.clear(); live.layers.clear(); sent.clear(); held.clear(); bump();
-  const r = await api.panic(releaseLines(items));
-  if (!items.length) toast('Controle externo parado. Nada havia sido enviado por este programa.', 'info');
+  const tested = dmxOff([...probed]); probed.clear(); probing = false; const r = await api.panic([...releaseLines(items), ...tested]);
+  if (!items.length && !tested.length) toast('Controle externo parado. Nada havia sido enviado por este programa.', 'info');
   else if (r.every(x => x.status === 'ok')) toast('Controle externo parado e aparelhos liberados na mesa.');
   else toast('Controle externo parado, mas a mesa não confirmou a liberação. Use ClearAll na mesa.', 'bad');
 }
@@ -236,5 +274,5 @@ function tick() {
     if (out.length) api.stream([...valueLines(out), ...stompLines(grip)]);
   }
 }
-export const startEngine = () => { setInterval(tick, 20); setInterval(sweep, 200); setInterval(() => void autoDesk(), 700); setInterval(() => void watchPatch(), 500); };
+export const startEngine = () => { setInterval(tick, 20); setInterval(sweep, 200); setInterval(() => void autoDesk(), 700); setInterval(() => void watchPatch(), 500); setInterval(() => void watchMounts(), 700); };
 export async function setOut(on: boolean) { if (on) { sent.clear(); held.clear(); const no = await loadPatch(); if (no) return toast(no, 'bad'); const miss = (get().project?.fixtures ?? []).filter(f => !known(f)); if (miss.length) toast(`Sem envio, porque não estão no patch da mesa ou lá são outro aparelho: ${miss.slice(0, 6).map(f => f.fid).join(', ')}${miss.length > 6 ? '...' : ''}.`, 'info'); set({ out: true }); } else { set({ out: false }); const r = Object.fromEntries([...sent].map(([id, v]) => [id, Object.keys(v)])); await free(r); } }

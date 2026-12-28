@@ -11,7 +11,7 @@ const SPOT = [['0~CMD_FIXTURE_TYPE~'], ['1~CMD_DMX_MODULE_COLLECT~'], ['2~CMD_DM
   ...[1, 2, 3].flatMap(i => [['3~CMD_CHANNEL_TYPE~', `Attrib=COLORRGB${i} (${'RGB'[i - 1]})`, 'Break=1', `Coarse=${5 + i}`, 'Default=100.00'], ['4~CMD_CHANNEL_FUNCTION~', `SubAttrib=COLORRGB${i}`, 'Wheel=None', 'From=100.00', 'To=0.00', 'From|DMX=0', 'To|DMX=255']]),
   ['1~CMD_DMX_MODULE_INSTANCE_COLLECT~'], ['2~CMD_DMX_MODULE_INSTANCE~', 'No.=1', 'Module|Type=Main Module', 'Patch=1'], ['1~CMD_WHEEL_COLLECT~'], ['2~CMD_WHEEL~', 'No.=1', 'Name=C1 - Select', 'SubAttrib=COLOR1'], ['3~CMD_WHEEL_SLOT~', 'No.=1', 'Media Name=open', 'Color=255 255 255'], ['3~CMD_WHEEL_SLOT~', 'No.=2', 'Media Name=red', 'Color=178 33 38']].map(([h, ...p]) => h + p.join('\t')).join('\n');
 /** Mesa de treino: imita o diálogo Telnet para praticar e testar. NÃO reproduz a grandMA2 real. */
-export function startTrainer(port = 0, opt: { password?: string } = {}): Promise<{ port: number; log: string[]; objects: Map<string, string>; close: () => void; dropAll: () => void; mute: boolean; dmx: Uint8Array; types: TrainType[]; patch: TrainFix[]; inSetup: boolean }> {
+export function startTrainer(port = 0, opt: { password?: string } = {}): Promise<{ port: number; log: string[]; objects: Map<string, string>; close: () => void; dropAll: () => void; mute: boolean; dmx: Uint8Array; types: TrainType[]; patch: TrainFix[]; inSetup: boolean; execs: Map<string, { seq: number; fn: Record<string, string>; on?: boolean }> }> {
   const objects = new Map<string, string>(), log: string[] = [], socks = new Set<net.Socket>();
   const norm = (s: string) => s.replace(/\bEffect 1\.(\d+)/i, 'Effect $1').replace(/\bMacro 1\.(\d+)/i, 'Macro $1').replace(/^Cue (\S+) (Sequence \d+)$/i, '$2 Cue $1');
   for (let i = 1; i <= 24; i++) objects.set(`Fixture ${i}`, `Aparelho ${i}`);
@@ -44,6 +44,13 @@ export function startTrainer(port = 0, opt: { password?: string } = {}): Promise
   const run = (c: string): string => {
     const own = patchCmd(c); if (own !== null) return own; let m: RegExpMatchArray | null;
     if ((m = c.match(/^Login "([^"]*)" "([^"]*)"/i))) return opt.password !== undefined && m[2] !== opt.password ? 'Error #1: LOGIN FAILED' : `Logged in as User '${m[1]}'`;
+    // Executores com página, como o onPC 3.9.63.11 responde.
+    if ((m = c.match(/^(?:List|Assign|Delete) .*?(?:Executor|ExecButton\d|Fader) (\d+)\.\d+/i)) && m[1] !== '1' && !objects.has(`Page ${m[1]}`)) return 'Error #14: OBJECT DOES NOT EXIST';
+    if ((m = c.match(/^List Executor (\d+)\.(\d+)(?: Thru \d+\.(\d+))?$/i))) { const rows = [...state.execs].filter(([k]) => { const [p, n] = k.split('.').map(Number); return p === +m![1] && n >= +m![2] && n <= +(m![3] ?? m![2]); }); return rows.length ? rows.map(([k, x]) => `Exec ${k}  No.=${k} Name=${objects.get(`Sequence ${x.seq}`) || 'Sequ'} Sequence=Seq ${x.seq}(2) Width=1 SwopProtect=off`).join('\r\n') : 'WARNING, NO OBJECTS FOUND FOR LIST'; }
+    if ((m = c.match(/^Assign Sequence (\d+) At Executor (\d+\.\d+)$/i))) { if (!objects.has(`Sequence ${m[1]}`)) return 'Error #14: OBJECT DOES NOT EXIST'; state.execs.set(m[2], { seq: +m[1], fn: {} }); return ''; }
+    if ((m = c.match(/^Assign (\w+) At (ExecButton\d|Fader) (\d+\.\d+)$/i))) { const x = state.execs.get(m[3]); if (!x) return 'Error #14: OBJECT DOES NOT EXIST'; x.fn[m[2]] = m[1]; return ''; }
+    if ((m = c.match(/^Delete Executor (\d+\.\d+) \/nc$/i))) return state.execs.delete(m[1]) ? '' : 'Error #14: OBJECT DOES NOT EXIST';
+    if ((m = c.match(/^Off Dmx (\d+)\.(\d+)(?: Thru \d+\.(\d+))?$/i))) { for (let i = +m[2]; i <= +(m[3] ?? m[2]); i++) state.dmx[(+m[1] - 1) * 512 + i - 1] = 0; return ''; }
     if ((m = c.match(/^List (\w+)\s*(.*)$/i))) {
       const key = norm(`${m[1]} ${m[2]}`.trim()), rows = [...objects].filter(([k]) => k === key || (!m![2] && k.toLowerCase().startsWith(m![1].toLowerCase() + ' ') && !/ Cue /.test(k)));
       return rows.length ? rows.map(([k, v]) => `${k.replace(/ (?=\S+$)/, '  ')}  ${v}`).join('\r\n') : 'WARNING, NO OBJECTS FOUND FOR LIST';
@@ -54,16 +61,17 @@ export function startTrainer(port = 0, opt: { password?: string } = {}): Promise
     }
     if ((m = c.match(/^Label (.+?) "([^"]*)"$/i))) { const k = norm(m[1]); if (!objects.has(k)) return 'Error #14: OBJECT DOES NOT EXIST'; objects.set(k, m[2]); return ''; }
     if ((m = c.match(/^(?:SelFix )?(Fixture|Group) ([\d+ ]+)/i))) { for (const n of m[2].split('+')) if (!objects.has(`${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()} ${n.trim()}`)) return 'Error #14: OBJECT DOES NOT EXIST'; return ''; }
-    if ((m = c.match(/^Dmx (\d+)\.(\d+) At ([\d.]+)$/i))) { state.dmx[(+m[1] - 1) * 512 + +m[2] - 1] = Math.round(+m[3] * 2.55); return ''; }
+    if ((m = c.match(/^Dmx (\d+)\.(\d+) At ([\d.]+)$/i))) { state.dmx[(+m[1] - 1) * 512 + +m[2] - 1] = Math.floor(+m[3] * 2.55 + 1e-6); return ''; }
+    if ((m = c.match(/^(Go|Off) Executor (\d+\.\d+)$/i))) { const x = state.execs.get(m[2]); if (!x) return 'Error #72: COMMAND NOT EXECUTED'; x.on = m[1].toLowerCase() === 'go'; return ''; }
     if ((m = c.match(/^(?:Go|Off) (Sequence \d+)$/i)) && !objects.has(norm(m[1]))) return 'Error #72: COMMAND NOT EXECUTED';
-    if ((m = c.match(/^Delete ((?:Sequence|Effect) \S+) \/nc$/i))) { const k = norm(m[1]); if (!objects.has(k)) return 'Error #14: OBJECT DOES NOT EXIST'; for (const x of [...objects.keys()]) if (x === k || x.startsWith(`${k} Cue`)) objects.delete(x); return ''; }
+    if ((m = c.match(/^Delete ((?:Sequence|Effect) \S+) \/nc$/i))) { const k = norm(m[1]); if (!objects.has(k)) return 'Error #14: OBJECT DOES NOT EXIST'; for (const x of [...objects.keys()]) if (x === k || x.startsWith(`${k} Cue`)) objects.delete(x); for (const [a, x] of state.execs) if (k === `Sequence ${x.seq}`) state.execs.delete(a); return ''; }
     if (/^SelFix/i.test(c)) picked = true; if (/^Clear(All)?$/i.test(c)) picked = false;
     if (/^ClearSelection$/i.test(c)) { if (!picked) return 'Error #72: COMMAND NOT EXECUTED'; picked = false; return ''; }
     if (/^(Assign|Clear|Off|On|Go|Goto|At|Attribute|SelFix|Macro|Release|Blackout|Highlight|Set|Stomp)/i.test(c)) return '';
     if ((m = c.match(/^LUA ".*for b=(\d+),(\d+) do.*feedback\('(\w+):'/i))) { const a = +m[1], t = m[3]; return Array.from({ length: +m[2] - a + 1 }, (_, i) => `${t}:${a + i}:${Buffer.from(state.dmx.slice((a + i) * 128, (a + i + 1) * 128)).toString('hex')}#`).join('\r\n'); }
     return 'Error #1: UNKNOWN COMMAND';
   };
-  const state = { mute: false, dmx: new Uint8Array(131072), inSetup: false, patch: [] as TrainFix[], types: [{ no: 1, name: 'Universal Attributes', short: 'Universal Attr', maker: 'AutoMA', foot: 0, mode: '' }, { no: 2, name: 'Dimmer', short: 'Dim', maker: 'Generic', foot: 1, mode: '00' }, { no: 3, name: 'Spot de treino', short: 'SPTREINO', maker: 'Treino', foot: 8, mode: '8 canais', tree: SPOT }] as TrainType[] };
+  const state = { mute: false, dmx: new Uint8Array(131072), inSetup: false, execs: new Map<string, { seq: number; fn: Record<string, string>; on?: boolean }>(), patch: [] as TrainFix[], types: [{ no: 1, name: 'Universal Attributes', short: 'Universal Attr', maker: 'AutoMA', foot: 0, mode: '' }, { no: 2, name: 'Dimmer', short: 'Dim', maker: 'Generic', foot: 1, mode: '00' }, { no: 3, name: 'Spot de treino', short: 'SPTREINO', maker: 'Treino', foot: 8, mode: '8 canais', tree: SPOT }] as TrainType[] };
   return new Promise((ok, fail) => {
     const srv = net.createServer(s => {
       socks.add(s); s.on('close', () => socks.delete(s)); s.on('error', () => {}); let b = '', logged = false;

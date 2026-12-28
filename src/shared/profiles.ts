@@ -46,7 +46,10 @@ export function nextPatch(fixtures: Fixture[], profiles: Profile[], p: Profile, 
 
 export const ATTRS: { attr: string; label: string }[] = [
   ['PAN', 'Pan'], ['TILT', 'Tilt'], ['DIM', 'Dimmer'], ['SHUTTER', 'Shutter / strobe'], ['COLORRGB1', 'Vermelho / Ciano'], ['COLORRGB2', 'Verde / Magenta'], ['COLORRGB3', 'Azul / Amarelo'], ['COLORRGB5', 'Branco'], ['CTO', 'CTO'], ['COLOR1', 'Roda de cores'],
+  ['COLORRGB4', 'Âmbar'], ['COLORRGB15', 'UV'], ['COLORRGB19', 'Lima'], ['COLORTEMPERATURE', 'Temperatura de cor'], ['COLORMIXER', 'Macro de cor'], ['COLOR2', 'Roda de cores 2'],
   ['GOBO1', 'Gobo 1'], ['GOBO1_POS', 'Rotação gobo 1'], ['GOBO2', 'Gobo 2'], ['GOBO2_POS', 'Rotação gobo 2'], ['PRISMA1', 'Prisma'], ['PRISMA1_POS', 'Rotação do prisma'], ['ZOOM', 'Zoom'], ['FOCUS', 'Foco'], ['FROST', 'Frost'], ['IRIS', 'Íris'], ['POSITIONMSPEED', 'Velocidade P/T'], ['FIXTUREGLOBALRESET', 'Reset / controle'],
+  ['ANIMATIONWHEEL', 'Roda de animação'], ['EFFECTWHEEL', 'Roda de efeitos'], ['EFFECTINDEXROTATE', 'Rotação do efeito'], ['STROBEDURATION', 'Duração do strobe'], ['DIMMERCURVE', 'Curva do dimmer'], ['MACROS', 'Programas internos'], ['LAMPCONTROL', 'Lâmpada'], ['FANS', 'Ventoinhas'],
+  ...['1A', '1B', '2A', '2B', '3A', '3B', '4A', '4B'].map(x => [`BLADE${x}`, `Faca ${x}`]),
 ].map(([attr, label]) => ({ attr, label }));
 
 export const channelOf = (p: Profile | undefined, attr: string) => p?.channels.find(c => c.attr === attr);

@@ -81,7 +81,7 @@ test('busca reconhece só a grandMA2 na rede', async () => {
 });
 test('posição do projeto vai para aparelhos que já estão na mesa', async () => {
   const { placeLines, parseMount } = await import('../src/shared/ma.ts'), { t, l, end } = await up('test'); t.patch.push({ fid: 1, name: 'A 1', no: 3, dmx: 1 }, { fid: 2, name: 'A 2', no: 3, dmx: 9 }); const pos = { x: -4.8, y: 5.6, z: -0.001 }, at = async (n: number) => parseMount((await l.send([`List Fixture ${n}.1`]))[0].reply)!;
-  const cmds = placeLines({ fid: 2, pos, mount: 'floor' }, true); assert.deepEqual(cmds, ['Move3D Fixture 2 At -4.8 5.6 0', 'Rotate3D Fixture 2 At 180 0 0']); assert.equal(placeLines({ fid: 2, pos, mount: 'floor' }, false).length, 1); assert.equal(placeLines({ fid: 2, pos, mount: 'wall' }, true).length, 1);
+  const cmds = placeLines({ fid: 2, pos, mount: 'floor', yaw: 0 }, true); assert.deepEqual(cmds, ['Move3D Fixture 2 At -4.8 5.6 0', 'Rotate3D Fixture 2 At 180 0 0']); assert.equal(placeLines({ fid: 2, pos, mount: 'floor', yaw: 0 }, false).length, 1); assert.equal(placeLines({ fid: 2, pos, mount: 'wall', yaw: 90 }, true)[1], 'Rotate3D Fixture 2 At -90 0 90'); assert.equal(placeLines({ fid: 2, pos, mount: 'hang', yaw: 0 }, true)[1], 'Rotate3D Fixture 2 At 0 0 180'); assert.equal(placeLines({ fid: 2, pos, mount: 'hang', yaw: 180 }, true)[1], 'Rotate3D Fixture 2 At 0 0 0');
   assert.equal((await l.send(cmds))[0].status, 'blocked'); assert.equal((await at(2)).pos.x, 0); l.setMode('real'); assert.ok((await l.send(cmds)).every(r => r.status === 'ok'));
   assert.deepEqual([(await at(2)).pos, (await at(2)).rot, (await at(1)).pos], [{ x: -4.8, y: 5.6, z: 0 }, { x: 180, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }]); end();
 });
@@ -93,4 +93,8 @@ test('segurar o efeito vai sempre depois dos valores', async () => {
   const { stompLines } = await import('../src/shared/ma.ts'), { t, l, end } = await up('real'); t.log.length = 0; const s = stompLines([1, 2]); assert.deepEqual(s, ['Fixture 1 + 2; Stomp']);
   l.stream(['Fixture 1; Attribute "DIM" At 1']); l.stream(['Fixture 1; Attribute "PAN" At 5', ...s]); l.stream(['Fixture 2; Attribute "TILT" At 5', ...s]); await wait(300);
   const all = t.log.join('; '); assert.equal(all.split('Stomp').length - 1, 1, all); assert.ok(all.indexOf('Stomp') > all.indexOf('"TILT"') && all.indexOf('Stomp') > all.indexOf('"PAN"'), all); await end();
+});
+test('teste de canais DMX: envia o valor exato, junta e solta', async () => {
+  const { dmxLine, dmxOff } = await import('../src/shared/learn.ts'), { t, l, end } = await up('real'); for (let v = 0; v <= 200; v++) l.stream([dmxLine(2, 10, v), dmxLine(2, 11, 255 - v)]); await wait(250); assert.equal(t.dmx[521], 200); assert.equal(t.dmx[522], 55);
+  assert.equal((await l.release(dmxOff(['2.10', '2.11'])))[0].status, 'ok'); assert.equal(t.dmx[521] + t.dmx[522], 0); end();
 });

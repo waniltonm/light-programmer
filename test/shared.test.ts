@@ -1,7 +1,7 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import { demo } from './demo.ts';
 import { BUILTIN_PROFILES as P, capabilities, colorValues, nextPatch, shapeOf, toDmx, validatePatch, validateProfile } from '../src/shared/profiles.ts';
-import { aim, beamEnd, calibrate, facing, NO_CAL, remount } from '../src/shared/geometry.ts';
+import { aim, beamEnd, calibrate, deskRot, facing, fromDeskRot, NO_CAL, remount, rotDiff } from '../src/shared/geometry.ts';
 import { FX, loopMs, sampleFx, isNative } from '../src/shared/fx.ts';
 import { duration, sampleMotion, simplify, smoothPoints } from '../src/shared/motion.ts';
 import { LayerStack } from '../src/shared/layers.ts';
@@ -42,6 +42,22 @@ test('montagem: cada posição aponta para o lado esperado', () => {
   assert.equal(facing(floor, true), 'o teto'); assert.equal(facing(floor, false), 'o teto'); assert.ok(floor.pos.z < 1); assert.equal(facing(wall, true), 'a plateia'); assert.equal(facing(left, true), 'o lado direito');
   for (const m of ['hang', 'floor'] as const) { const g = { ...f, mount: m, lean: 90 }; assert.equal(facing(g, true), 'a plateia'); assert.equal(facing({ ...g, lean: -90 }, true), 'o fundo do palco'); assert.equal(facing({ ...g, yaw: 180 }, true), 'o fundo do palco'); }
   near(beamEnd({ ...floor, pos: { x: 0, y: 4, z: 0.4 } }, 0, 0, 0, 6).z, 6, 1e-9);
+});
+/** Direção do facho no Stage da mesa, como medida no MA 3D: Rz(z)·Rx(x) sobre o aparelho pendurado com Pan 0 para o fundo. */
+const maDir = (r: { x: number; z: number }, pan: number, tilt: number) => { const k = Math.PI / 180, [p, t, X, Z] = [pan * k, tilt * k, r.x * k, r.z * k], x = -Math.sin(t) * Math.sin(p), y = Math.sin(t) * Math.cos(p), z = -Math.cos(t), y1 = y * Math.cos(X) - z * Math.sin(X), z1 = y * Math.sin(X) + z * Math.cos(X); return { x: x * Math.cos(Z) - y1 * Math.sin(Z), y: x * Math.sin(Z) + y1 * Math.cos(Z), z: z1 }; };
+test('mira: o Stage da mesa aponta para o mesmo lugar que o programa', () => {
+  // Leituras do MA 3D 3.9.63.11 com Tilt 39: sinal esperado de cada eixo.
+  for (const [x, z, pan, axis, sign] of [[0, 0, 0, 'y', 1], [0, 0, 90, 'x', -1], [0, 90, 0, 'x', -1], [180, 0, 90, 'x', -1], [180, 0, 90, 'z', 1], [180, 90, 0, 'x', 1], [-90, 0, 0, 'y', -1], [-90, 0, 0, 'z', -1]] as const) assert.ok(maDir({ x, z }, pan, 39)[axis] * sign > 0.3, `${x}/${z}/${pan}`);
+  for (const mount of ['hang', 'floor', 'wall'] as const) for (const lean of [0, 25, -40]) for (const yaw of [0, 90, -135, 180]) for (const [pan, tilt] of [[0, 39], [90, 39], [-60, 70]]) {
+    const f: Fixture = { id: 'a', fid: 1, name: 'a', profileId: beam.id, universe: 1, address: 1, pos: { x: 1, y: 4, z: 500 }, yaw, mount, lean }, e = beamEnd(f, pan, tilt), d = maDir(deskRot(f), pan, tilt);
+    for (const k of ['x', 'y', 'z'] as const) near((e[k] - f.pos[k]) / 12, d[k], 1e-3);
+    const back = fromDeskRot(deskRot(f))!; assert.equal(back.mount, mount); near(rotDiff(deskRot(back), deskRot(f)), 0, 0.01);
+  }
+  near(rotDiff({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 180 }), 180, 1e-3); near(rotDiff({ x: 180, y: 0, z: 0 }, { x: -180, y: 0, z: 360 }), 0, 1e-3); assert.equal(fromDeskRot({ x: 0, y: 45, z: 0 }), null); assert.equal(fromDeskRot({ x: 0, y: 0, z: 0 })!.yaw, 180);
+});
+test('calibração antiga do piso continua acertando o alvo', () => {
+  const f: Fixture = { id: 'a', fid: 1, name: 'a', profileId: beam.id, universe: 1, address: 1, pos: { x: 1, y: 5, z: 0.4 }, yaw: 0, mount: 'floor' }, pts = [{ x: 0, y: 0, z: 4 }, { x: 4, y: 2, z: 4 }, { x: -4, y: 3, z: 5 }].map(t => ({ ...t, ...aim(f, beam, t)! })), t = { x: 2, y: 1, z: 4 };
+  const old = { ...NO_CAL, panInvert: true, points: pts }, a = aim({ ...f, cal: old }, beam, t)!, b = aim(f, beam, t)!; near(a.pan, b.pan, 0.05); near(a.tilt, b.tilt, 0.05);
 });
 test('mira contínua não dá salto de 360° ao cruzar atrás do aparelho', () => {
   const f: Fixture = { id: 'a', fid: 1, name: 'a', profileId: beam.id, universe: 1, address: 1, pos: { x: 0, y: 4, z: 6 }, yaw: 0, mount: 'hang' }; let prev = aim(f, beam, { x: 2, y: 7, z: 0 })!;
@@ -171,4 +187,32 @@ test('aparelho novo não é confundido com outro da mesa', async () => {
   assert.equal(matchDesk(f, pr, undefined), 'absent'); assert.equal(matchDesk(f, pr, d), 'other'); assert.equal(matchDesk(f, pr, { ...d, foot: pr.footprint }), 'same'); assert.equal(matchDesk(f, pr, { ...d, foot: pr.footprint, address: 200 }), 'other');
   assert.equal(matchDesk(f, pr, { ...d, foot: pr.footprint, address: 200, type: `${pr.model} modo x` }), 'same'); assert.equal(matchDesk(f, pr, { ...d, foot: undefined }), 'same');
   const n = nextPatch([], P, pr, 2, [{ fid: 14, universe: 1, address: 317, foot: 32 }]); assert.deepEqual(n.map(x => [x.fid, x.address]), [[15, 349], [16, 349 + pr.footprint]]);
+});
+test('efeito com botão ou fader: comandos, número próprio e conflitos', async () => {
+  const { keyClash, keyError, keyLines, newKey, readExec, busyExecs, freeFrom } = await import('../src/shared/deskkey.ts'), { nativeCue } = await import('../src/shared/ma.ts');
+  const p = demo(), nat = p.effects.find(isNative)!, cue = p.effects.find(e => !isNative(e))!, c = { project: p, profiles: P }; const before = JSON.stringify(nativeCue(c, nat).lines);
+  assert.equal(effectBlock(c, nat).ref, `Effect 1.${nat.maId}`); nat.fxId = 250; assert.equal(effectBlock(c, nat).ref, 'Effect 1.250'); assert.deepEqual(nativeCue(c, nat).needs.filter(x => x.startsWith('Effect')), ['Effect 1.250']); assert.ok(nativeCue(c, nat).lines.some(l => l.endsWith('At Effect 1.250'))); assert.notEqual(JSON.stringify(nativeCue(c, nat).lines), before); assert.equal(nativeCue(c, nat).ref, `Sequence ${nat.maId}`);
+  nat.key = { ...newKey('button'), no: 105 }; cue.key = { ...newKey('fader'), page: 2, no: 5, fader: 'Rate', press: 'Flash' };
+  assert.deepEqual(keyLines(101, cue.key), ['Assign Sequence 101 At Executor 2.5', 'Assign Flash At ExecButton1 2.5', 'Assign Rate At Fader 2.5']); assert.equal(keyLines(101, nat.key).length, 2);
+  assert.equal(effectBlock(c, cue).key!.at, '2.5'); assert.ok(!effectBlock(c, cue).lines.some(l => l.includes('Executor'))); for (const k of [nat.key, cue.key]) for (const l of keyLines(1, k)) assert.equal(validateCommand(l).error, undefined);
+  assert.ok(keyError({ ...nat.key, no: 5 })); assert.ok(keyError({ ...cue.key, no: 101 })); assert.equal(keyError(cue.key), ''); assert.equal(keyClash(p, nat.id, nat.key), '');
+  const k = buildPackage(c, EVERYTHING, '2026-01-01T00:00:00', 't'); const lua = k.files[Object.keys(k.files).find(f => f.endsWith('.lua'))!]; assert.ok(lua.includes('exec = "Executor 2.5", page = 2,')); assert.ok(lua.includes('Assign Rate At Fader 2.5')); assert.ok(k.blocks.some(b => b.ref === `Sequence ${nat.maId}`)); assert.ok(!k.issues.some(i => /executor/i.test(i.text)));
+  nat.key = { ...cue.key }; assert.equal(keyClash(p, nat.id, nat.key), cue.name); assert.ok(buildPackage(c, EVERYTHING, '2026-01-01T00:00:00', 't').issues.some(i => i.level === 'erro' && i.text.includes('executor 2.5')));
+  // Respostas copiadas do onPC 3.9.63.11.
+  const full = 'Executing : List Executor 1.15\nExec 1.15  No.=1.15 Name=Arco-íris Sequence=Seq 114(17) Width=1 SwopProtect=off KillProtect=off\n [Attribute]>';
+  assert.deepEqual(readExec(full, '1.15'), { state: 'busy', name: 'Arco-íris', seq: 114 }); assert.equal(readExec('WARNING, NO OBJECTS FOUND FOR LIST', '1.16').state, 'free'); assert.equal(readExec('Error #14: OBJECT DOES NOT EXIST', '2.101').state, 'nopage'); assert.equal(readExec('         No.  Name\nExec 1.1 1.1  Exec', '1.1').state, 'free'); assert.deepEqual(busyExecs(full), [15]); assert.equal(freeFrom([101, 102, 104], 101), 103); assert.equal(freeFrom([1, 2], 1, 2), null);
+});
+test('aprender aparelho: canais testados viram perfil válido', async () => {
+  const { freshLearn, setFound, learnProfile, footprintOf, missing, taken, dmxLine, dmxOff } = await import('../src/shared/learn.ts'), { fromDmx } = await import('../src/shared/profiles.ts'), { typeXml, noPlace } = await import('../src/shared/patch.ts');
+  let l = { ...freshLearn(), model: 'Beam X' }; const put = (ch: number, v: object) => { l = setFound(l, ch, v); };
+  put(1, { fn: 'PAN' }); put(2, { fn: 'FINE:*' }); put(3, { fn: 'TILT', invert: true, range: 240 }); put(4, { fn: 'FINE:TILT' }); put(5, { fn: 'DIM' }); put(6, { fn: 'SHUTTER', rest: 51 }); put(7, { fn: 'CMY1' }); put(8, { fn: 'CMY2' }); put(9, { fn: 'CMY3' }); put(10, { fn: 'COLOR1', marks: [{ at: 0, name: 'Aberto', color: '#ffffff' }, { at: 20, name: 'Vermelho', color: '#ff0000' }] }); put(11, { fn: 'OTHER', name: 'Laser' }); put(12, { fn: 'OTHER', name: 'Fumaça' }); put(30, { fn: 'NONE' });
+  assert.equal(footprintOf(l), 30); assert.equal(missing(l).length, 17); assert.ok(taken(l, 'COLORRGB1', 20)); assert.ok(!taken(l, 'CMY1', 7)); assert.ok(!taken(l, 'OTHER', 20));
+  const { profile: p, errors } = learnProfile(l), at = (a: string) => p.channels.find(c => c.attr === a)!; assert.deepEqual(errors, []); assert.deepEqual(validateProfile(p), []); assert.equal(p.footprint, 30); assert.equal(p.mix, 'cmy'); assert.equal(p.mode, '30 canais');
+  assert.deepEqual([at('PAN').fine, at('PAN').from, at('PAN').to], [2, -270, 270]); assert.deepEqual([at('TILT').fine, at('TILT').from, at('TILT').to], [4, 120, -120]); assert.equal(toDmx(at('SHUTTER'), at('SHUTTER').def).coarse, 51); assert.equal(fromDmx(at('COLORRGB1'), 0), 100);
+  assert.deepEqual(at('COLOR1').slots!.map(s => [s.name, s.dmxFrom, s.dmxTo]), [['Aberto', 0, 19], ['Vermelho', 20, 255]]); assert.ok([9, 10].includes(toDmx(at('COLOR1'), at('COLOR1').slots![0].value).coarse)); assert.equal(at('DUMMY').name, 'Laser'); assert.equal(at('DUMMY2').name, 'Fumaça');
+  assert.deepEqual(noPlace(p), []); assert.ok(typeXml(p, [3, 9, 60]).includes('subattribute="NOFEATURE" attribute="DUMMY2" feature="CONTROL"'));
+  put(3, { fn: 'FINE:DIM' }); put(5, { fn: 'NONE' }); assert.equal(learnProfile(l).errors.length, 2); put(3, { fn: 'ZOOM' }); assert.equal(l.found.find(f => f.ch === 3)!.invert, undefined); l = setFound(l, 30, null); assert.equal(footprintOf(l), 12);
+  // A mesa corta as casas: o valor enviado precisa voltar igual em todos os 256 níveis.
+  for (let v = 0; v <= 255; v++) { const m = /^Dmx 2\.7 At ([\d.]+)$/.exec(dmxLine(2, 7, v))!; assert.equal(Math.floor(+m[1] * 2.55 + 1e-6), v); } assert.equal(validateCommand(dmxLine(1, 1, 9)).error, undefined);
+  assert.deepEqual(dmxOff(['1.5', '1.3', '1.4', '2.1', '1.9']), ['Off Dmx 1.3 Thru 1.5', 'Off Dmx 1.9', 'Off Dmx 2.1']);
 });

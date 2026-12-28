@@ -4,14 +4,16 @@ import type { ProjectRow } from '../main/db.ts';
 import { type CmdResult, type Collection, type Fixture, type LinkInfo, type Profile, type Project, newProject, now, PRESET_POOL, type PresetCategory } from '../shared/types.ts';
 import { demoProject } from '../shared/demo.ts';
 import { isNative } from '../shared/fx.ts';
+import { fxNo } from '../shared/ma.ts';
+import type { Learn } from '../shared/learn.ts';
 
 declare global { interface Window { lp: Api } }
 export const api = window.lp;
 export type Page = 'home' | 'fixtures' | 'stage' | 'space' | 'prog' | 'presets' | 'fx' | 'motion' | 'scenes' | 'macros' | 'desk' | 'export' | 'shows' | 'help' | 'settings' | 'about';
-export interface Settings { scale: 'compact' | 'normal' | 'touch'; expert: boolean; welcomed: boolean; seen: string[]; host: string; port: number; user: string; tips: boolean; lastVersion: string; sent: Record<string, string>; ctl: { layout: 'padrao' | 'mesa'; dock: 'side' | 'bottom'; viz: '2d' | '3d' } }
+export interface Settings { scale: 'compact' | 'normal' | 'touch'; expert: boolean; welcomed: boolean; seen: string[]; host: string; port: number; user: string; tips: boolean; lastVersion: string; sent: Record<string, string>; learn: Learn | null; ctl: { layout: 'padrao' | 'mesa'; dock: 'side' | 'bottom'; viz: '2d' | '3d' } }
 export interface Ask { title: string; text?: string; ok: string; danger?: boolean; input?: string; label?: string; done: (v: string | null) => void }
 export interface State { ready: boolean; page: Page; projects: ProjectRow[]; project: Project | null; profiles: Profile[]; settings: Settings; link: LinkInfo; log: CmdResult[]; sel: string[]; saving: 'saved' | 'pending' | 'error'; toasts: { id: number; kind: 'ok' | 'bad' | 'info'; text: string }[]; ask: Ask | null; version: string; dataDir: string; out: boolean; desk: boolean; welcome: boolean; guide: boolean; layers: boolean; closing: '' | 'ask' | 'failed'; news: boolean }
-let s: State = { ready: false, page: 'home', projects: [], project: null, profiles: [], settings: { scale: 'normal', expert: false, welcomed: false, seen: [], host: '127.0.0.1', port: 30000, user: 'administrator', tips: true, lastVersion: '', sent: {}, ctl: { layout: 'padrao', dock: 'side', viz: '2d' } }, link: { state: 'offline', host: '', port: 0, user: '', loginVerified: false, mode: 'sim', streamErrors: 0 }, log: [], sel: [], saving: 'saved', toasts: [], ask: null, version: '', dataDir: '', out: false, desk: false, welcome: false, guide: false, layers: false, closing: '', news: false };
+let s: State = { ready: false, page: 'home', projects: [], project: null, profiles: [], settings: { scale: 'normal', expert: false, welcomed: false, seen: [], host: '127.0.0.1', port: 30000, user: 'administrator', tips: true, lastVersion: '', sent: {}, learn: null, ctl: { layout: 'padrao', dock: 'side', viz: '2d' } }, link: { state: 'offline', host: '', port: 0, user: '', loginVerified: false, mode: 'sim', streamErrors: 0 }, log: [], sel: [], saving: 'saved', toasts: [], ask: null, version: '', dataDir: '', out: false, desk: false, welcome: false, guide: false, layers: false, closing: '', news: false };
 const subs = new Set<() => void>();
 export const get = () => s;
 export const set = (p: Partial<State>) => { s = { ...s, ...p }; subs.forEach(f => f()); };
@@ -60,6 +62,8 @@ export function nextId(kind: 'groups' | 'macros' | 'effects' | 'motions' | 'scen
   const p = s.project!; if (kind in PRESET_POOL) return free(p.presets.filter(x => x.category === kind).map(x => x.maId));
   if (kind === 'groups' || kind === 'macros') return free(p[kind].map(x => x.maId));
   // Cenas, movimentos e efeitos gravados em cues dividem o mesmo pool de sequences.
-  return free([...p.scenes, ...p.motions, ...p.effects].map(x => x.maId));
+  return free([...[...p.scenes, ...p.motions, ...p.effects].map(x => x.maId), ...p.effects.map(fxNo)]);
 }
-export const seqClash = (id: string, maId: number) => { const p = s.project!; return [...p.scenes, ...p.motions, ...p.effects.filter(e => !isNative(e))].some(x => x.id !== id && x.maId === maId); };
+export const seqClash = (id: string, maId: number) => { const p = s.project!; return [...p.scenes, ...p.motions, ...p.effects.filter(e => !isNative(e) || e.key)].some(x => x.id !== id && x.maId === maId); };
+/** Dois efeitos nativos com o mesmo número no pool Effects. */
+export const fxClash = (id: string, no: number) => s.project!.effects.some(e => e.id !== id && isNative(e) && fxNo(e) === no);

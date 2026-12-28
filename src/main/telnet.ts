@@ -2,7 +2,7 @@ import net from 'node:net';
 import { EventEmitter } from 'node:events';
 import type { CmdResult, CmdStatus, LinkInfo, LinkMode } from '../shared/types.ts';
 import { type DmxFrame, parseFrame, readCommand, runs } from './mirror.ts';
-import { clean, isQuery, objectExists, parseError, parsePatch, PROMPT, validateCommand, type Block } from '../shared/ma.ts';
+import { clean, isQuery, objectExists, parseError, parsePatch, PROMPT, validateCommand, type Block, rotateLine } from '../shared/ma.ts';
 import { fileLines, layerXml, parseTypes, type PatchPlan, typeQuery, typeXml, type DeskType } from '../shared/patch.ts';
 import type { Fixture } from '../shared/types.ts';
 
@@ -206,7 +206,7 @@ export class MaLink extends EventEmitter {
       await run('ChangeDest EditSetup'); inside = true;
       if (fresh.length) { await run('ChangeDest 3'); for (const t of fresh) await run(`Import "${id}_${t.no}" At ${t.no}`); const got = new Set(parseTypes(await run('List')).map(t => t.no)), no = fresh.find(t => !got.has(t.no)); if (no) throw new Error(`A mesa não criou o tipo ${no.label}.`); await run('ChangeDest ..'); }
       await run('ChangeDest 4'); const used = [...(await run('List')).matchAll(/^\s*Layer\s+(\d+)/gm)].map(m => +m[1]); await run(`Import "${id}" At ${Math.max(0, ...used) + 1}`); await run('ChangeDest /'); inside = false;
-      for (let n = 0; ; n++) { const after = new Set(parsePatch(await run('List Fixture')).map(f => f.fid)), missing = add.filter(f => !after.has(f.fid)).map(f => f.fid); if (!missing.length || n >= 20) return { made: add.filter(f => after.has(f.fid)).map(f => f.fid), missing }; await new Promise(r => setTimeout(r, 500)); }
+      for (let n = 0; ; n++) { const after = new Set(parsePatch(await run('List Fixture')).map(f => f.fid)), missing = add.filter(f => !after.has(f.fid)).map(f => f.fid); if (!missing.length || n >= 20) { const made = add.filter(f => after.has(f.fid)); for (const f of made) await run(rotateLine(f)); return { made: made.map(f => f.fid), missing }; } await new Promise(r => setTimeout(r, 500)); }
     } finally {
       if (inside) await this.push('ChangeDest /'); for (const f of files) await this.push(`LUA "os.remove(gma.show.getvar('PATH')..'/${f}')"`, `Limpeza de ${f}`, 30, false, true); this.setup = false;
     }

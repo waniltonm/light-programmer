@@ -14,7 +14,7 @@ export interface Profile {
 }
 export interface Vec3 { x: number; y: number; z: number }
 export interface CalPoint extends Vec3 { pan: number; tilt: number }
-export interface Calibration { panOffset: number; tiltOffset: number; panInvert: boolean; tiltInvert: boolean; points: CalPoint[]; error?: number }
+export interface Calibration { panOffset: number; tiltOffset: number; panInvert: boolean; tiltInvert: boolean; points: CalPoint[]; error?: number; /** 2: feita com o Pan do piso e da parede no sentido real (1.9.3). */ v?: 2 }
 export type Mount = 'hang' | 'floor' | 'wall';
 export interface Fixture {
   id: string; fid: number; name: string; profileId: string; universe: number; address: number;
@@ -45,12 +45,16 @@ export interface Effect {
   sizePan: number; sizeTilt: number; centerPan: number; centerTilt: number;
   phase: number; distribution: FxDistribution; reverse: boolean; cycles: number; low: number; high: number;
   colors: string[]; gobos: number[];
+  /** Número no pool Effects. Sem ele, vale o mesmo número da sequence. */
+  fxId?: number; key?: DeskKey;
 }
+/** Botão ou fader da mesa ligado a um efeito ou movimento. */
+export interface DeskKey { kind: 'button' | 'fader'; page: number; no: number; press: 'Toggle' | 'Temp' | 'Flash' | 'Go'; fader: 'Master' | 'Rate' }
 
 export interface MotionPoint { t: number; x: number; y: number; v: Values; color?: string }
 export interface Motion {
   id: string; maId: number; name: string; space: 'stage' | 'pantilt'; fixtureIds: string[]; points: MotionPoint[];
-  speed: number; smooth: number; interp: 'linear' | 'curve' | 'hold'; loop: boolean; reverse: boolean; attrs: AttrKey[]; targetHeight: number; stepMs: number;
+  speed: number; smooth: number; interp: 'linear' | 'curve' | 'hold'; loop: boolean; reverse: boolean; attrs: AttrKey[]; targetHeight: number; stepMs: number; key?: DeskKey;
 }
 
 export interface MacroStep { id: string; kind: 'group' | 'preset' | 'effect' | 'wait' | 'execGo' | 'execOff' | 'macro' | 'comment' | 'cmd' | 'if'; ref?: string; text?: string; seconds?: number }

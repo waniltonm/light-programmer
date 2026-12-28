@@ -1,6 +1,8 @@
-import type { Effect, Fixture, Group, MacroObj, Motion, Preset, Profile, Project, Scene, Values, Vec3 } from './types.ts';
+import { keyAt, keyError, keyLines } from './deskkey.ts';
+import type { DeskKey, Effect, Fixture, Group, MacroObj, Motion, Preset, Profile, Project, Scene, Values, Vec3 } from './types.ts';
 import { PRESET_POOL } from './types.ts';
 import { capabilities } from './profiles.ts';
+import { deskRot } from './geometry.ts';
 import { bake, isNative, loopMs, periodMs, phaseSpan, sampleFx } from './fx.ts';
 import { duration, motionValues, sampleMotion, smoothPoints } from './motion.ts';
 
@@ -25,10 +27,14 @@ export const releaseLines = (items: { fid: number; attrs: string[] }[]): string[
 };
 
 /** Um bloco cria um objeto. ref é o endereço usado para checar se já existe e se foi criado. */
-export interface Block { type: string; name: string; ref: string; lines: string[]; warnings: string[]; needs: string[] }
+/** key: botão ou fader ligado à sequence, com os comandos que fazem a ligação. */
+export interface Block { key?: { at: string; page: number; lines: string[] }; type: string; name: string; ref: string; lines: string[]; warnings: string[]; needs: string[] }
 export interface Ctx { project: Project; profiles: Profile[] }
 const prof = (c: Ctx, f: Fixture) => c.profiles.find(p => p.id === f.profileId);
 export const fixturesOf = (c: Ctx, groupId?: string): Fixture[] => (c.project.groups.find(g => g.id === groupId)?.fixtureIds ?? []).flatMap(id => c.project.fixtures.find(f => f.id === id) ?? []);
+/** Número do efeito no pool Effects. */
+export const fxNo = (e: Effect) => e.fxId ?? e.maId;
+const keyed = (b: Block, seq: number, k?: DeskKey): Block => { if (!k || !b.lines.length) return b; const bad = keyError(k); return bad ? { ...b, warnings: [...b.warnings, bad] } : { ...b, key: { at: keyAt(k), page: k.page, lines: keyLines(seq, k) } }; };
 export const presetRef = (p: Preset) => `Preset ${PRESET_POOL[p.category]}.${p.maId}`;
 
 export function groupBlock(c: Ctx, g: Group): Block {
@@ -53,7 +59,7 @@ export function effectBlock(c: Ctx, e: Effect): Block {
   else if (e.kind === 'sweep') pan(FORMS.sin);
   else if (e.kind === 'diagonal') { pan(FORMS.sin); tilt(FORMS.sin); }
   else tilt(FORMS.sin);
-  const id = `1.${e.maId}`, span = phaseSpan(e), g = c.project.groups.find(x => x.id === e.groupId);
+  const id = `1.${fxNo(e)}`, span = phaseSpan(e), g = c.project.groups.find(x => x.id === e.groupId);
   return {
     type: 'Efeito nativo', name: e.name, ref: `Effect ${id}`, needs: g ? [`Group ${g.maId}`] : [], warnings: pos.length ? [] : ['O grupo não tem aparelhos com Pan/Tilt.'],
     // O efeito precisa existir antes da primeira linha: sem isso, o onPC 3.9.63.11 responde #14 OBJECT DOES NOT EXIST.
@@ -81,7 +87,7 @@ function bakedEffect(c: Ctx, e: Effect, fixtures: Fixture[]): Block {
   const steps = Array.from({ length: n ? count : 0 }, (_, k) => ({ dt: total / count / 1000, fade: chase ? 0 : total / count / 1000, lines: valueLines(fixtures.flatMap((f, i) => { const p = prof(c, f); return p ? [{ fid: f.fid, values: sampleFx(e, p, i, n, (k * total) / count + (chase ? 1 : 0)) }] : []; })) }));
   const useful = steps.some(s => s.lines.length) ? steps : [];
   if (!useful.length) warnings.push('Nenhum aparelho do grupo tem os atributos deste efeito.');
-  return timeline('Efeito em cues', e.name, e.maId, useful, true, warnings);
+  return keyed(timeline('Efeito em cues', e.name, e.maId, useful, true, warnings), e.maId, e.key);
 }
 export function motionBlock(c: Ctx, m: Motion): Block {
   const warnings: string[] = [], pts = smoothPoints(m.points, m.smooth), total = duration(m) / m.speed;
@@ -93,7 +99,7 @@ export function motionBlock(c: Ctx, m: Motion): Block {
   const a = pts[0], z = pts[pts.length - 1]; if (m.loop && steps.length > 3 && Math.hypot(a.x - z.x, a.y - z.y) < 0.02) steps.pop();
   if (!fx.length) warnings.push('Os aparelhos deste movimento foram excluídos do projeto. Abra o Gravador, em Editar, e escolha outros.');
   else if (!steps.some(s => s.lines.length)) warnings.push('A gravação não gera valores para os aparelhos escolhidos.');
-  return timeline('Movimento', m.name, m.maId, steps.some(s => s.lines.length) ? steps : [], m.loop, warnings);
+  return keyed(timeline('Movimento', m.name, m.maId, steps.some(s => s.lines.length) ? steps : [], m.loop, warnings), m.maId, m.key);
 }
 export function sceneBlock(c: Ctx, s: Scene): Block {
   const S = `Sequence ${s.maId}`, warnings: string[] = [], needs = new Set<string>(), lines = ['ClearAll']; let running: string[] = [];
@@ -110,9 +116,9 @@ export function sceneBlock(c: Ctx, s: Scene): Block {
       } else {
         const e = c.project.effects.find(x => x.id === it.refId); if (!e) { warnings.push(`Cue ${i + 1}: efeito não encontrado.`); continue; }
         if (isNative(e)) {
-          needs.add(`Group ${g.maId}`); needs.add(`Effect 1.${e.maId}`);
+          needs.add(`Group ${g.maId}`); needs.add(`Effect 1.${fxNo(e)}`);
           if (!q.items.some(o => o.groupId === g.id && o.kind === 'preset' && ['position', 'all'].includes(c.project.presets.find(p => p.id === o.refId)?.category ?? ''))) lines.push(...valueLines(fixturesOf(c, g.id).filter(f => { const p = prof(c, f); return p && capabilities(p).has('position'); }).map(f => ({ fid: f.fid, values: { PAN: e.centerPan, TILT: e.centerTilt } }))));
-          lines.push(`Group ${g.maId} At Effect 1.${e.maId}`);
+          lines.push(`Group ${g.maId} At Effect 1.${fxNo(e)}`);
         } else { needs.add(`Sequence ${e.maId}`); cmds.push(`Go Sequence ${e.maId}`); running.push(`Sequence ${e.maId}`); if (e.groupId !== g.id) warnings.push(`Cue ${i + 1}: "${e.name}" foi criado para outro grupo.`); }
       }
     }
@@ -129,6 +135,9 @@ export function sceneBlock(c: Ctx, s: Scene): Block {
   return { type: 'Cena', name: s.name, ref: S, needs: [...needs], warnings, lines: s.cues.length ? lines : [] };
 }
 
+/** Um efeito nativo precisa de uma cue que o chame para poder rodar, parar e ficar em um botão da mesa. */
+export const nativeCue = (c: Ctx, e: Effect): Block => keyed({ ...sceneBlock(c, { id: e.id, maId: e.maId, name: e.name, category: '', executor: '', cues: [{ id: 'q', name: e.name, fade: 0.5, delay: 0, trig: 'go', trigTime: 0, items: [{ id: 'i', groupId: e.groupId, kind: 'effect', refId: e.id }] }] }), type: 'Efeito nativo' }, e.maId, e.key);
+
 export interface MacroLine { text: string; delay?: number }
 export function macroLines(c: Ctx, m: MacroObj): { lines: MacroLine[]; errors: string[]; needs: string[] } {
   const lines: MacroLine[] = [], errors: string[] = [], needs = new Set<string>(); let cond = '';
@@ -136,7 +145,7 @@ export function macroLines(c: Ctx, m: MacroObj): { lines: MacroLine[]; errors: s
     const at = `Passo ${i + 1}`; let text = '';
     if (s.kind === 'group') { const g = c.project.groups.find(x => x.id === s.ref); if (g) { text = `SelFix Group ${g.maId}`; needs.add(`Group ${g.maId}`); } else errors.push(`${at}: escolha um grupo.`); }
     else if (s.kind === 'preset') { const p = c.project.presets.find(x => x.id === s.ref); if (p) { text = `At ${presetRef(p)}`; needs.add(presetRef(p)); } else errors.push(`${at}: escolha um preset.`); }
-    else if (s.kind === 'effect') { const e = c.project.effects.find(x => x.id === s.ref); if (e) { const r = isNative(e) ? `Effect 1.${e.maId}` : `Sequence ${e.maId}`; text = isNative(e) ? `At ${r}` : `Go ${r}`; needs.add(r); } else errors.push(`${at}: escolha um efeito.`); }
+    else if (s.kind === 'effect') { const e = c.project.effects.find(x => x.id === s.ref); if (e) { const r = isNative(e) ? `Effect 1.${fxNo(e)}` : `Sequence ${e.maId}`; text = isNative(e) ? `At ${r}` : `Go ${r}`; needs.add(r); } else errors.push(`${at}: escolha um efeito.`); }
     else if (s.kind === 'wait') { if (!((s.seconds ?? 0) > 0)) errors.push(`${at}: informe um tempo maior que zero.`); else { lines.push({ text: '', delay: s.seconds }); return; } }
     else if (s.kind === 'execGo' || s.kind === 'execOff') { if (/^\d+(\.\d+)?$/.test(s.text ?? '')) text = `${s.kind === 'execGo' ? 'Go' : 'Off'} Executor ${s.text}`; else errors.push(`${at}: informe o executor, por exemplo 1.5.`); }
     else if (s.kind === 'macro') { if (/^\d+$/.test(s.text ?? '')) text = `Macro 1.${s.text}`; else errors.push(`${at}: informe o número da macro.`); }
@@ -150,7 +159,7 @@ export function macroLines(c: Ctx, m: MacroObj): { lines: MacroLine[]; errors: s
   return { lines, errors, needs: [...needs] };
 }
 
-const VERBS = 'Assign At Attribute Block Blackout Blind BlindEdit Call Channel Clear ClearActive ClearAll ClearSelection Copy Cue DefGoBack DefGoForward DefGoPause Effect Executor Export Feature Fix Fixture Flash Freeze FullHighlight Go GoBack Goto Group Highlight Info Invert Kill Label Learn List Load LoadNext LoadPrev Lock Login Macro MAtricks Move Move3D Next Off On Page Park Pause Plugin Preset PresetType Previous Rate Release Rotate3D SelFix Select Sequence SetUserVar SetVar Solo SpecialMaster Speed Stomp Store StoreLook Swop Temp Timecode Toggle Top Unblock Unpark Update Version View World'.toLowerCase().split(' ');
+const VERBS = 'Assign At Attribute Block Blackout Blind BlindEdit Call Channel Clear ClearActive ClearAll ClearSelection Copy Cue DefGoBack DefGoForward DefGoPause Dmx Effect Executor Export Feature Fix Fixture Flash Freeze FullHighlight Go GoBack Goto Group Highlight Info Invert Kill Label Learn List Load LoadNext LoadPrev Lock Login Macro MAtricks Move Move3D Next Off On Page Park Pause Plugin Preset PresetType Previous Rate Release Rotate3D SelFix Select Sequence SetUserVar SetVar Solo SpecialMaster Speed Stomp Store StoreLook Swop Temp Timecode Toggle Top Unblock Unpark Update Version View World'.toLowerCase().split(' ');
 const DANGER = 'Delete Remove NewShow LoadShow DeleteShow SaveShow Shutdown Reboot Restart Import PSR ChangeDest CD EditSetup Logout Telnet Lua'.toLowerCase().split(' ');
 /** Checagem de sintaxe básica. critical = exige confirmação explícita do operador. */
 export function validateCommand(cmd: string): { error?: string; critical: boolean } {
@@ -203,9 +212,11 @@ export function parseMount(reply: string): DeskMount | null {
   const N = '(-?[\\d.]+)', F = '(On|Off)', m = new RegExp(`SubFixture\\s.*?\\s\\d{1,3}\\.\\d{3}\\s+${F}\\s+${F}\\s+${F}\\s+${F}\\s+${F}\\s+${N}\\s+${N}\\s+${F}\\s+\\S+\\s+\\d+ \\d+ \\d+\\s+${N}\\s+${N}\\s+${N}\\s+${N}\\s+${N}\\s+${N}`).exec(reply); if (!m) return null;
   const n = (i: number) => +m[i]; return { pos: { x: n(9), y: n(10), z: n(11) }, rot: { x: n(12), y: n(13), z: n(14) }, panInvert: m[2] === 'On', tiltInvert: m[3] === 'On', panOffset: n(6), tiltOffset: n(7) };
 }
-/** Comandos que põem um aparelho já existente no lugar do projeto, no Stage. turn: também acerta pendurado ou no chão. */
-export function placeLines(f: { fid: number; pos: Vec3; mount: string }, turn: boolean): string[] {
-  const n = (v: number) => String(+v.toFixed(2) || 0); return [`Move3D Fixture ${f.fid} At ${n(f.pos.x)} ${n(f.pos.y)} ${n(f.pos.z)}`, ...(turn && f.mount !== 'wall' ? [`Rotate3D Fixture ${f.fid} At ${f.mount === 'floor' ? 180 : 0} 0 0`] : [])];
+/** Comando que acerta no Stage o giro, a montagem e a inclinação do projeto. */
+export function rotateLine(f: Pick<Fixture, 'fid' | 'mount' | 'yaw' | 'lean'>): string { const r = deskRot(f), n = (v: number) => String(+v.toFixed(2) || 0); return `Rotate3D Fixture ${f.fid} At ${n(r.x)} ${n(r.y)} ${n(r.z)}`; }
+/** Comandos que põem um aparelho já existente no lugar do projeto, no Stage. turn: também acerta giro e montagem. */
+export function placeLines(f: Pick<Fixture, 'fid' | 'pos' | 'mount' | 'yaw' | 'lean'>, turn: boolean): string[] {
+  const n = (v: number) => String(+v.toFixed(2) || 0); return [`Move3D Fixture ${f.fid} At ${n(f.pos.x)} ${n(f.pos.y)} ${n(f.pos.z)}`, ...(turn ? [rotateLine(f)] : [])];
 }
 /** Grand Master em %, na resposta de "List SpecialMaster 2.1". */
 export const parseMaster = (reply: string): number | null => { const m = /SpecialMaster\s+2\.1\s.*?([\d.]+)%/i.exec(reply); return m ? +m[1] : null; };

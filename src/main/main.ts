@@ -11,6 +11,15 @@ import type { Profile } from '../shared/types.ts';
 import { ShowLab } from './shows.ts';
 import { slug } from '../shared/exporter.ts';
 
+/** A Lixeira do Windows recusa pastas com caminhos de mais de 260 letras. Nesse caso, a pasta vai antes para um caminho curto. */
+async function toTrash(dir: string) {
+  try { return await shell.trashItem(dir); } catch { /* tenta pelo caminho curto */ }
+  const tmp = fs.mkdtempSync(path.join(app.getPath('temp'), 'lp-')), short = path.join(tmp, path.basename(dir)); let moved = false;
+  try { fs.renameSync(dir, short); moved = true; await shell.trashItem(short); moved = false; }
+  catch { if (moved) fs.renameSync(short, dir); throw new Error('O Windows não mandou a pasta para a Lixeira. Feche os arquivos dela que estiverem abertos e tente de novo, ou use Abrir pasta e apague por lá.'); }
+  finally { try { fs.rmdirSync(tmp); } catch { /* só sai se estiver vazia */ } }
+}
+
 if (process.env.LP_DATA) app.setPath('userData', process.env.LP_DATA);
 // O instalador abre o programa com este argumento para pedir que ele salve e encerre sem perguntar.
 const QUIT = '--encerrar';
@@ -63,7 +72,7 @@ function start() {
     showPick: async kind => { const r = await dialog.showOpenDialog(win!, kind === 'folder' ? { title: 'Pasta com os exports', properties: ['openDirectory'] } : { title: 'Abrir show ou exports', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Arquivos da grandMA2', extensions: ['gz', 'show', 'xml', 'zip'] }] }); return r.canceled ? null : lab.open(r.filePaths); },
     showOpen: async p => { if (!Array.isArray(p) || p.some(x => typeof x !== 'string' || !path.isAbsolute(x))) throw new Error('Caminho inválido.'); return lab.open(p); }, showPlan: async (...a) => lab.plan(...a), showConvert: async (s, i, t, k, c) => lab.convert(s, i, t, k, c), showList: async () => lab.list(),
     showCopy: async dir => { const r = await dialog.showOpenDialog(win!, { title: 'Onde salvar a cópia', defaultPath: app.getPath('documents'), properties: ['openDirectory', 'createDirectory'] }); return r.canceled ? null : lab.copyTo(dir, r.filePaths[0]); },
-    showReport: async dir => { const e = await shell.openPath(path.join(lab.owned(dir), 'Relatorio.html')); if (e) throw new Error(e); }, showFolder: async dir => { await shell.openPath(lab.owned(dir)); }, showDiscard: async dir => { await shell.trashItem(lab.owned(dir)); }, showValidate: async (dir, v) => lab.validate(dir, v),
+    showReport: async dir => { const e = await shell.openPath(path.join(lab.owned(dir), 'Relatorio.html')); if (e) throw new Error(e); }, showFolder: async dir => { await shell.openPath(lab.owned(dir)); }, showDiscard: async dir => { await toTrash(lab.owned(dir)); }, showValidate: async (dir, v) => lab.validate(dir, v),
     onpcList: async () => lab.onpc(exes()), onpcPick: async () => { const r = await dialog.showOpenDialog(win!, { title: 'Onde está o gma2onpc.exe', properties: ['openFile'], filters: [{ name: 'grandMA2 onPC', extensions: ['exe'] }] }); if (r.canceled) return null; if (!/^gma2onpc\.exe$/i.test(path.basename(r.filePaths[0]))) throw new Error('Escolha o arquivo gma2onpc.exe.'); store.setSetting('onpcExes', [...new Set([...exes(), r.filePaths[0]])]); return lab.onpc(exes()); },
     onpcLaunch: async (dir, exe) => { const pc = lab.onpc(exes()).find(x => x.exe === exe); if (!pc) throw new Error('O onPC não foi encontrado.'); return lab.launch(dir, pc); }, onpcState: async () => lab.state(),
     fullscreen: async () => { win?.setFullScreen(!win.isFullScreen()); },

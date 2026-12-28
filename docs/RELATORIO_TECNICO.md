@@ -120,7 +120,7 @@ Timecode, MIDI, MSC, Art-Net, OSC, Ableton, REAPER, Myelin Director, tracking po
 
 - Fechar pede confirmação. O projeto, a tela, a seleção e os valores do programador voltam ao abrir. Se o projeto não puder ser salvo, o programa não fecha sem nova confirmação.
 - O instalador mostra a versão instalada e a nova. Com o programa aberto, ele pede o encerramento com `--encerrar`, que salva e libera os aparelhos. Versões até a 1.6.0 recebem o fechamento da janela. Encerrar à força só com confirmação.
-- Comparar montagem lê `List Fixture N.1` e compara a posição do Stage com a do projeto. A rotação é mostrada, mas não é convertida: o sentido da rotação zero no Stage não foi confirmado.
+- Comparar montagem lê `List Fixture N.1` e compara a posição do Stage com a do projeto. Desde a 1.9.3 o giro também é comparado e convertido (veja Mira igual à do Stage).
 - Ponto zero envia Pan 0 e Tilt 0.
 
 ### Sincronismo com a mesa (1.6.2)
@@ -137,7 +137,7 @@ Timecode, MIDI, MSC, Art-Net, OSC, Ableton, REAPER, Myelin Director, tracking po
 - **Do programa para a mesa:** os arquivos do tipo e da camada são gravados na pasta da mesa por LUA, importados em `EditSetup/FixtureTypes` e `EditSetup/Layers`, e apagados no fim. Só acrescenta: ID ou endereço ocupado bloqueia o aparelho.
 - A mesa recusa a entrada com o erro 22 quando outro usuário está com o Setup aberto.
 - Medido no onPC 3.9.63.11: seis aparelhos de três perfis genéricos criados em 14 s, com ID, endereço, posição e DMX conferidos. Um tipo real de 22 canais foi lido, enviado como cópia e relido: 20 de 20 atributos iguais, com faixas e cores.
-- **Limites:** a rotação dos aparelhos vai zerada; imagens de gobo não são copiadas; atributos sem equivalente conhecido não são enviados e aparecem em um aviso; a mesa não conta canais vazios no fim do modo.
+- **Limites:** imagens de gobo não são copiadas; atributos sem equivalente conhecido não são enviados e aparecem em um aviso; a mesa não conta canais vazios no fim do modo.
 
 ### Busca de mesas na rede (1.7.1)
 
@@ -149,7 +149,32 @@ Timecode, MIDI, MSC, Art-Net, OSC, Ableton, REAPER, Myelin Director, tracking po
 
 - `Move3D Fixture N At x y z` e `Rotate3D Fixture N At x y z` mudam aparelhos já cadastrados, com valores absolutos e sem entrar no Setup. Medido no onPC 3.9.63.11. O programa relê `List Fixture N.1` para conferir.
 - `List Fixture` sem `.1` mostra posição 0,00 mesmo em aparelhos que estão em outro lugar. Ela não serve para conferir a posição.
-- **Não confirmado:** o manual consultado não diz para onde o aparelho aponta com rotação 0. O programa usa 0 para pendurado e 180 em X para o chão, só quando o operador escolhe Posição e montagem. O giro do projeto não é enviado.
+- A rotação foi confirmada na 1.9.3.
+
+### Botões e faders da mesa (1.9.3)
+
+- Medido no onPC 3.9.63.11: `Assign Sequence N At Executor p.n`, `Assign Toggle At ExecButton1 p.n` e `Assign Rate At Fader p.n` são aceitos. `List Executor p.n` mostra `Sequence=Seq N(...)`, mas não mostra a função do botão nem a do fader.
+- Executor vazio responde `NO OBJECTS FOUND`. Página que não existe responde `#14`, e `Store Page p` a cria.
+- Pela ajuda da MA, os botões vão de 101 a 190 e o botão 1 de um fader é o que fica logo abaixo dele.
+- Medido com um dimmer a 100% na sequence: `Go Sequence N` deu 255 com o fader do executor em 0 e em 50. `Go Executor p.n` deu 0 e 128. `Off Sequence N` não desligou o que o executor disparou, e `Off Executor p.n` desligou. Por isso, com botão ou fader escolhido, Rodar e Parar usam o executor. Desde a 1.9.4, Off tudo também usa, e um item ausente na mesa (`#14` ou `#72`) não interrompe os outros. Cenas e macros continuam com `Go Sequence`.
+- O executor só é trocado depois de confirmação. Se estiver ocupado, o programa usa `Delete Executor p.n /nc` antes de ligar o novo. A sequence antiga continua no pool.
+- Efeito nativo tem dois números: o do pool Effects (`fxId`) e o da sequence que o chama (`maId`). Sem `fxId`, os dois são iguais, como antes.
+
+### Aprender aparelho (1.9.3)
+
+- Os faders usam o teste de DMX da mesa, `Dmx u.c At v`, que tem prioridade sobre programmer e executores. `Off Dmx u.a Thru u.b` solta.
+- A mesa recebe porcentagem e corta as casas: medido 0,4% = 1, 1% = 2, 100% = 255. O programa envia `(v + 0,3) / 2,55` para o valor chegar exato.
+- Os canais são soltos ao sair da tela, desligar o envio, sair do modo Real, tocar em PARAR ou fechar o programa.
+- Nomes de atributos conferidos na biblioteca do onPC 3.9.63: âmbar é `COLORRGB4`, UV é `COLORRGB15` e lima é `COLORRGB19`. Funções sem nome na mesa vão como `DUMMY`, `DUMMY2` e assim por diante.
+
+### Mira igual à do Stage (1.9.3)
+
+- Medido no MA 3D e onPC 3.9.63.11, com Tilt 39°. Rotação 0: o aparelho fica pendurado, Pan 0 aponta para o fundo do palco e Pan 90 para a esquerda de quem vê da plateia. Rotação Z positiva gira no mesmo sentido do Giro do programa. Rotação X 180 vira para cima, e o Pan 90 continua indo para a esquerda. Com X e Z juntos, Z é aplicado depois de X. X −90 leva o ponto zero para a plateia.
+- Conversão: pendurado = (inclinação, 0, giro + 180); no piso = (180 + inclinação, 0, giro); na parede = (−90 + inclinação, 0, giro). Rotação em Y não tem equivalente no programa.
+- Antes, o programa ignorava os 180° e a mira caía do lado oposto no Stage. No piso e na parede, o Pan também saía espelhado. Calibrações antigas desses aparelhos são refeitas com os pontos medidos.
+- Ler o patch traz o giro do Stage. Enviar o patch termina com `Rotate3D` em cada aparelho criado.
+- Ao mirar ou seguir um alvo, o programa lê `List Fixture N.1` dos aparelhos usados, no máximo uma vez por minuto, e avisa se a montagem for diferente. Aparelhos calibrados ficam fora do aviso.
+- **Não medido:** rotação em Y e as inversões de Pan e Tilt do patch da mesa.
 
 ### Rodar e gravar na mesa (1.8.0)
 

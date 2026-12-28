@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import type { Fixture, Profile, Project, Prop, Values, Vec3 } from '../../shared/types.ts';
-import { baseOf, beamAngles, restTilt } from '../../shared/geometry.ts';
+import { baseOf, beamAngles, restTilt, side } from '../../shared/geometry.ts';
 import { channelOf, shapeOf } from '../../shared/profiles.ts';
 // @ts-ignore: catálogo portado sem tipos
 import { CATALOG, cleanParams, defaults, geometryOf } from './catalog.ts';
@@ -81,9 +81,9 @@ export function follow(id: string, v: Values) {
 const QX = new THREE.Quaternion(), FLIP = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI);
 /** Vira o corpo e a cabeça conforme a montagem, o Pan e o Tilt. A origem é o ponto de onde sai a luz. */
 function pose(body: THREE.Object3D, arms: THREE.Object3D, head: THREE.Object3D, f: Fixture, moving: boolean, pan: number, tilt: number, y: number) {
-  const a = moving ? beamAngles(f, pan, tilt) : { p: 0, t: restTilt(f) * RAD }, hang = f.mount === 'hang', m = baseOf(f), base = new THREE.Quaternion().setFromEuler(new THREE.Euler(m.lean, m.yaw, 0, 'YXZ')), turn = base.clone().multiply(QX.setFromAxisAngle(Y, a.p));
+  const a = moving ? beamAngles(f, pan, tilt) : { p: 0, t: restTilt(f) * RAD }, hang = f.mount === 'hang', m = baseOf(f), base = new THREE.Quaternion().setFromEuler(new THREE.Euler(m.lean, m.yaw, 0, 'YXZ')), turn = base.clone().multiply(QX.setFromAxisAngle(Y, side(f) * a.p));
   // A base fica presa: só o garfo gira com o Pan.
-  body.quaternion.copy(base); arms.quaternion.setFromAxisAngle(Y, hang ? -a.p : a.p); if (hang) body.quaternion.multiply(FLIP); body.position.set(0, hang ? y : -y, 0).applyQuaternion(base); head.quaternion.copy(turn).multiply(QX.setFromAxisAngle(X, hang ? Math.PI - a.t : a.t)); return base;
+  body.quaternion.copy(base); arms.quaternion.setFromAxisAngle(Y, -a.p); if (hang) body.quaternion.multiply(FLIP); body.position.set(0, hang ? y : -y, 0).applyQuaternion(base); head.quaternion.copy(turn).multiply(QX.setFromAxisAngle(X, hang ? Math.PI - a.t : a.t)); return base;
 }
 
 /** Aparelhos do palco visto de cima: os mesmos modelos do Ambiente 3D, todos em uma só imagem, um por célula. */
